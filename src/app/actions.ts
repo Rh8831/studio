@@ -2,7 +2,7 @@
 'use server';
 
 import { v4 as uuidv4 } from 'uuid';
-import { addMonths, isBefore, parseISO, isValid as isValidDate, differenceInMilliseconds, formatISO } from 'date-fns';
+import { addDays, isBefore, parseISO, isValid as isValidDate, differenceInMilliseconds, formatISO, isFuture } from 'date-fns'; // Added addDays, isFuture
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -25,7 +25,7 @@ export interface AccessCodeData { // Exporting for use in admin component
     createdAt: string;    // ISO 8601 string
     expiresAt: string;    // ISO 8601 string (Can be empty string "" if no expiry)
     isActive: boolean;
-    validityMonths: number; // Represents the original intended duration, might not match expiresAt if edited
+    // validityMonths removed - duration is implied by createdAt and expiresAt
     maxAuthorizedIps: number; // New: Maximum number of IPs allowed
     authorizedIps: string[]; // New: Array of authorized IPs
     lastAuthorizedAt: string | null; // ISO 8601 string (Timestamp of the last modification to authorizedIps)
@@ -98,7 +98,7 @@ async function readAccessCodes(): Promise<AccessCodeData[]> {
           createdAt: createdAtISO,
           expiresAt: expiresAtISO,
           isActive: typeof code.isActive === 'boolean' ? code.isActive : false,
-          validityMonths: typeof code.validityMonths === 'number' && code.validityMonths >= 0 ? code.validityMonths : 1, // Allow 0 for unlimited
+          // validityMonths removed
           maxAuthorizedIps: typeof code.maxAuthorizedIps === 'number' && code.maxAuthorizedIps > 0 ? code.maxAuthorizedIps : DEFAULT_MAX_IPS, // Default if missing/invalid
           authorizedIps: Array.isArray(code.authorizedIps) ? code.authorizedIps : (code.authorizedIp ? [code.authorizedIp] : []), // Convert old field or default to empty array
           lastAuthorizedAt: lastAuthorizedAtISO,
@@ -145,14 +145,14 @@ function generateAccessCode(): string {
 }
 
 /**
- * Calculates the expiry date based on the validity period in months.
- * @param months - Number of months the code should be valid for. If 0 or less, no expiry date is set.
+ * Calculates the expiry date based on the validity period in days.
+ * @param days - Number of days the code should be valid for. If 0 or less, no expiry date is set.
  * @returns ISO 8601 string representation of the expiry date, or empty string for no expiry.
  */
-function calculateExpiryDate(months: number): string {
-    if (months <= 0) return ""; // No expiry
+function calculateExpiryDate(days: number): string {
+    if (days <= 0) return ""; // No expiry
     try {
-        const expiryDate = addMonths(new Date(), months);
+        const expiryDate = addDays(new Date(), days);
         return formatISO(expiryDate); // Use formatISO for guaranteed ISO string
     } catch (error) {
         console.error("Error calculating expiry date:", error);
@@ -336,12 +336,12 @@ export async function deleteIpAction(ipAddress: string): Promise<AuthorizationRe
  */
 export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress: string): Promise<AuthorizationResult> {
    if (!accessCode || !newIpAddress) {
-        return { success: false, message: 'Access code and IP address are required.' };
+        return { success: false, message: 'کد دسترسی و آدرس IP الزامی است.' }; // Persian
    }
     // Basic IP validation
    const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
    if (!ipRegex.test(newIpAddress)) {
-       return { success: false, message: 'Invalid IP address format provided.' };
+       return { success: false, message: 'فرمت آدرس IP ارائه شده نامعتبر است.' }; // Persian
    }
 
 
@@ -352,14 +352,14 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
      const codeIndex = codes.findIndex(c => c.code === accessCode);
 
      if (codeIndex === -1) {
-       return { success: false, message: 'Invalid access code.' };
+       return { success: false, message: 'کد دسترسی نامعتبر.' }; // Persian
      }
 
      const codeData = codes[codeIndex];
 
      // Check if code is active
      if (!codeData.isActive) {
-       return { success: false, message: 'Access code is not active.' };
+       return { success: false, message: 'کد دسترسی فعال نیست.' }; // Persian
      }
 
      // Check expiry date (only if expiresAt is set and valid)
@@ -386,7 +386,7 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
 
 
                 await writeAccessCodes(codes); // Write changes
-                return { success: false, message: 'Access code has expired.' };
+                return { success: false, message: 'کد دسترسی منقضی شده است.' }; // Persian
              }
          } catch (parseError) {
               console.error(`Error parsing expiresAt date '${codeData.expiresAt}' for code ${accessCode} during authorization. Skipping expiry check.`);
@@ -446,7 +446,7 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
              codeData.authorizedIps.pop(); // Remove the newly added IP
              console.log(`ControlD authorization failed. Reverted local IP list for code ${accessCode}.`);
         }
-       return { success: false, message: `ControlD authorization failed: ${authorizeResult.message}` };
+       return { success: false, message: `تأیید ControlD ناموفق بود: ${authorizeResult.message}` }; // Persian
      }
 
      // --- Update code data and write back to file ---
@@ -465,7 +465,7 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
         // Return success but with a warning message.
         return {
             success: true, // ControlD call was successful
-            message: 'IP authorized, but failed to update local record. Please contact support if issues persist.',
+            message: 'IP مجاز شد، اما به‌روزرسانی رکورد محلی ناموفق بود. در صورت ادامه مشکل، لطفاً با پشتیبانی تماس بگیرید.', // Persian
             dnsServers: authorizeResult.dnsServers,
          };
      }
@@ -475,15 +475,15 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
      // Return success with DNS servers from the ControlD POST result
      return {
        success: true,
-       message: authorizeResult.message || `IP ${newIpAddress} authorized successfully using access code.`,
+       message: authorizeResult.message || `IP ${newIpAddress} با موفقیت با استفاده از کد دسترسی مجاز شد.`, // Persian
        dnsServers: authorizeResult.dnsServers,
      };
 
    } catch (error) {
      console.error(`Error authorizing IP ${newIpAddress} with code ${accessCode}:`, error);
-     let message = 'An unexpected server error occurred during code validation or authorization.';
+     let message = 'خطای سرور غیرمنتظره در حین اعتبارسنجی کد یا تأیید رخ داد.'; // Persian
       if (error instanceof Error) {
-        message = `Server error: ${error.message}`;
+        message = `خطای سرور: ${error.message}`; // Persian (Keep error message in English for debugging?)
      }
      return {
        success: false,
@@ -567,17 +567,17 @@ export async function getAccessCodesAction(): Promise<{ success: boolean; codes:
 
 /**
  * Server action for Admins to generate a new access code.
- * Stores the code, validity period, max IPs, and initial state in the JSON file.
+ * Stores the code, validity period (in days), max IPs, and initial state in the JSON file.
  * Codes are generated as ACTIVE by default.
  *
- * @param validityMonths - How many months the code should be valid for. If 0 or less, no expiry date is set.
+ * @param validityDays - How many days the code should be valid for. If 0 or less, no expiry date is set.
  * @param maxAuthorizedIps - Maximum number of simultaneous IPs allowed.
  * @param notes - Optional admin notes about the code/user.
  * @returns A promise resolving to { success: boolean, message: string, accessCode?: string }.
  */
-export async function generateAccessCodeAction(validityMonths: number, maxAuthorizedIps: number, notes?: string): Promise<{ success: boolean; message: string; accessCode?: string }> {
-   // Allow 0 for validityMonths to mean no expiry
-   if (validityMonths < 0) {
+export async function generateAccessCodeAction(validityDays: number, maxAuthorizedIps: number, notes?: string): Promise<{ success: boolean; message: string; accessCode?: string }> {
+   // Allow 0 for validityDays to mean no expiry
+   if (validityDays < 0) {
         return { success: false, message: 'Validity period cannot be negative.' };
    }
    if (maxAuthorizedIps <= 0) {
@@ -586,7 +586,7 @@ export async function generateAccessCodeAction(validityMonths: number, maxAuthor
 
 
    const newCode = generateAccessCode();
-   const expiresAt = calculateExpiryDate(validityMonths); // Handles 0 correctly
+   const expiresAt = calculateExpiryDate(validityDays); // Handles 0 correctly
    let createdAtISO: string;
     try {
         createdAtISO = formatISO(new Date());
@@ -601,7 +601,7 @@ export async function generateAccessCodeAction(validityMonths: number, maxAuthor
      createdAt: createdAtISO,
      expiresAt: expiresAt,
      isActive: true,
-     validityMonths: validityMonths, // Store the intended validity
+     // validityDays is not stored, implied by expiresAt
      maxAuthorizedIps: maxAuthorizedIps, // Store the limit
      authorizedIps: [], // Initialize as empty array
      lastAuthorizedAt: null,
@@ -624,7 +624,7 @@ export async function generateAccessCodeAction(validityMonths: number, maxAuthor
          return { success: false, message: 'Failed to save the new access code.' };
      }
 
-     console.log(`Generated new active access code: ${newCode}, valid for ${validityMonths > 0 ? validityMonths + ' months' : 'unlimited'}, max IPs: ${maxAuthorizedIps}.`);
+     console.log(`Generated new active access code: ${newCode}, valid for ${validityDays > 0 ? validityDays + ' days' : 'unlimited'}, max IPs: ${maxAuthorizedIps}.`);
      return { success: true, message: 'Access code generated successfully.', accessCode: newCode };
 
    } catch (error) {
@@ -767,7 +767,7 @@ export async function updateAccessCodeAction(
             try {
                 const date = parseISO(updates.expiresAt);
                 if (!isValidDate(date) || isNaN(date.getTime())) {
-                    return { success: false, message: 'Invalid expiry date format provided. Use YYYY-MM-DDTHH:mm:ss.sssZ or leave empty.' };
+                    return { success: false, message: 'Invalid expiry date format provided. Use YYYY-MM-DDTHH:mm:ss.sssZ or leave empty for unlimited.' };
                 }
                 validatedExpiresAt = date.toISOString(); // Store canonical ISO format
             } catch {
@@ -794,31 +794,8 @@ export async function updateAccessCodeAction(
         // Handle expiry update using validated value
         if (validatedExpiresAt !== undefined && codeToUpdate.expiresAt !== validatedExpiresAt) {
             codeToUpdate.expiresAt = validatedExpiresAt; // Directly assign validated ISO string or empty string
-
-            // Recalculate validityMonths based on new expiry and creation date (approximate)
-            // Only if expiresAt is a valid date string
-            if (validatedExpiresAt && validatedExpiresAt !== "") {
-                 try {
-                     const createdAtDate = parseISO(codeToUpdate.createdAt);
-                     const expiresAtDate = parseISO(validatedExpiresAt);
-                     if (isValidDate(createdAtDate) && !isNaN(createdAtDate.getTime()) && isValidDate(expiresAtDate) && !isNaN(expiresAtDate.getTime())) {
-                         // Calculate difference in months more accurately
-                         const diffMillis = differenceInMilliseconds(expiresAtDate, createdAtDate);
-                         const months = Math.max(0, Math.round(diffMillis / (1000 * 60 * 60 * 24 * 30.4375))); // Avg days/month
-                         codeToUpdate.validityMonths = months;
-                     } else {
-                          codeToUpdate.validityMonths = 0; // Or handle invalid date case appropriately
-                          console.warn(`Could not recalculate validityMonths for ${codeId} due to invalid creation or expiry date.`);
-                     }
-                 } catch (dateError) {
-                     codeToUpdate.validityMonths = 0; // Fallback on error
-                     console.error(`Error recalculating validityMonths for ${codeId}:`, dateError);
-                 }
-            } else {
-                // If expiresAt is cleared, set validityMonths to 0 (unlimited)
-                codeToUpdate.validityMonths = 0;
-            }
-            console.log(`Updated expiry for ${codeId} to ${validatedExpiresAt || 'unlimited'}. Approx validity set to ${codeToUpdate.validityMonths} months.`);
+            // validityMonths calculation removed
+            console.log(`Updated expiry for ${codeId} to ${validatedExpiresAt || 'unlimited'}.`);
             changed = true;
         }
 
@@ -887,6 +864,98 @@ export async function updateAccessCodeAction(
         return { success: false, message: message };
     }
 }
+
+
+/**
+ * Server action for Admins to renew an access code by extending its expiry date.
+ * Adds the specified number of days to the current expiry date (or from now if expired/no expiry).
+ * Reactivates the code if it was inactive.
+ *
+ * @param codeId The ID of the code to renew.
+ * @param renewalDays The number of days to add to the validity period. Must be positive.
+ * @returns A promise resolving to { success: boolean, message: string, newExpiryDate?: string }.
+ */
+export async function renewAccessCodeAction(codeId: string, renewalDays: number): Promise<{ success: boolean; message: string; newExpiryDate?: string }> {
+    if (!codeId) {
+        return { success: false, message: 'Access code ID is required.' };
+    }
+    if (renewalDays <= 0) {
+        return { success: false, message: 'Renewal period must be a positive number of days.' };
+    }
+
+    try {
+        let codes = await readAccessCodes();
+        const codeIndex = codes.findIndex(c => c.id === codeId);
+
+        if (codeIndex === -1) {
+            return { success: false, message: 'Access code not found.' };
+        }
+
+        const codeToRenew = codes[codeIndex];
+        const now = new Date();
+        let baseDate: Date;
+
+        // Determine the base date for adding renewal days
+        if (codeToRenew.expiresAt) {
+            try {
+                const currentExpiry = parseISO(codeToRenew.expiresAt);
+                // If current expiry is valid and in the future, renew from there. Otherwise, renew from now.
+                if (isValidDate(currentExpiry) && !isNaN(currentExpiry.getTime()) && isFuture(currentExpiry)) {
+                    baseDate = currentExpiry;
+                } else {
+                    baseDate = now; // Expired or invalid expiry date
+                }
+            } catch {
+                baseDate = now; // Error parsing expiry date
+                console.error(`Error parsing current expiry date '${codeToRenew.expiresAt}' for code ${codeId} during renewal. Renewing from now.`);
+            }
+        } else {
+            baseDate = now; // No current expiry date
+        }
+
+        // Calculate new expiry date
+        let newExpiryDateISO: string;
+        try {
+            const newExpiryDate = addDays(baseDate, renewalDays);
+            newExpiryDateISO = formatISO(newExpiryDate);
+        } catch (dateError) {
+            console.error(`Error calculating new expiry date for code ${codeId}:`, dateError);
+            return { success: false, message: 'Failed to calculate the new expiry date.' };
+        }
+
+        // Update the code
+        codeToRenew.expiresAt = newExpiryDateISO;
+        codeToRenew.isActive = true; // Ensure the code is active after renewal
+        try {
+             codeToRenew.lastAuthorizedAt = formatISO(now); // Update timestamp
+        } catch (dateError) {
+             console.error("Error formatting lastAuthorizedAt date during renewal:", dateError);
+             codeToRenew.lastAuthorizedAt = null; // Fallback
+        }
+
+
+        const writeSuccess = await writeAccessCodes(codes);
+        if (!writeSuccess) {
+            return { success: false, message: 'Failed to save the renewed access code.' };
+        }
+
+        console.log(`Successfully renewed access code ${codeId}. New expiry: ${newExpiryDateISO}`);
+        return {
+            success: true,
+            message: `Access code renewed successfully for ${renewalDays} days.`,
+            newExpiryDate: newExpiryDateISO
+        };
+
+    } catch (error) {
+        console.error(`Error renewing access code ${codeId}:`, error);
+        let message = 'Failed to renew access code due to a server error.';
+        if (error instanceof Error) {
+            message = `Server error: ${error.message}`;
+        }
+        return { success: false, message: message };
+    }
+}
+
 
 /**
  * Server action for Admins to remove a specific authorized IP from a code.
@@ -1108,3 +1177,4 @@ export async function cleanupExpiredCodesAction(currentCodes: AccessCodeData[]):
         ipsFailedToDelete
     };
 }
+

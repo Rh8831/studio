@@ -44,7 +44,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useToast } from '@/hooks/use-toast';
-import { CheckCircle, Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power, Pencil, Trash2, X, AlertTriangle } from 'lucide-react';
+import { CheckCircle, Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power, Pencil, Trash2, X, AlertTriangle, CalendarPlus } from 'lucide-react'; // Added CalendarPlus
 import { formatDistanceToNow, format, isBefore, parseISO, isValid as isValidDate, differenceInMilliseconds, formatISO } from 'date-fns';
 import {
     getAccessCodesAction,
@@ -53,13 +53,14 @@ import {
     reactivateAccessCodeAction,
     updateAccessCodeAction,
     removeAuthorizedIpAction,
-    deleteAccessCodeAction // New action
+    deleteAccessCodeAction,
+    renewAccessCodeAction // New action
 } from '@/app/actions';
 
 
-// Schema for generating codes (includes max IPs)
+// Schema for generating codes (using days)
 const generateCodeSchema = z.object({
-  validityMonths: z.coerce.number().min(0, { message: 'Validity must be 0 (unlimited) or more months.' }), // Allow 0
+  validityDays: z.coerce.number().min(0, { message: 'Validity must be 0 (unlimited) or more days.' }), // Allow 0
   maxAuthorizedIps: z.coerce.number().min(1, { message: 'Max IPs must be at least 1.' }),
   notes: z.string().optional(),
 });
@@ -81,16 +82,23 @@ const editCodeSchema = z.object({
   notes: z.string().optional(),
 });
 
+// Schema for renewing codes
+const renewCodeSchema = z.object({
+    renewalDays: z.coerce.number().min(1, { message: 'Renewal period must be at least 1 day.' }),
+});
+
 
 export default function AdminDashboardContent() {
   const { toast } = useToast();
   const [accessCodes, setAccessCodes] = useState<AccessCodeData[]>([]);
   const [loadingData, setLoadingData] = useState(true);
-  const [processingId, setProcessingId] = useState<string | null>(null); // For generate, activate/deactivate, edit, delete code
+  const [processingId, setProcessingId] = useState<string | null>(null); // For generate, activate/deactivate, edit, delete code, renew
   const [processingIp, setProcessingIp] = useState<{ codeId: string; ip: string } | null>(null); // For removing specific IPs
   const [generatedCode, setGeneratedCode] = useState<string | null>(null);
   const [editingCode, setEditingCode] = useState<AccessCodeData | null>(null);
+  const [renewingCode, setRenewingCode] = useState<AccessCodeData | null>(null); // State for renewal modal
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isRenewModalOpen, setIsRenewModalOpen] = useState(false); // State for renewal modal visibility
   const [deletingCode, setDeletingCode] = useState<AccessCodeData | null>(null); // For delete confirmation
 
 
@@ -98,7 +106,7 @@ export default function AdminDashboardContent() {
   const generateCodeForm = useForm<z.infer<typeof generateCodeSchema>>({
     resolver: zodResolver(generateCodeSchema),
     defaultValues: {
-      validityMonths: 1,
+      validityDays: 30, // Default to 30 days
       maxAuthorizedIps: 1,
       notes: '',
     },
@@ -107,6 +115,13 @@ export default function AdminDashboardContent() {
   const editCodeForm = useForm<z.infer<typeof editCodeSchema>>({
       resolver: zodResolver(editCodeSchema),
       // Default values are set when the modal opens
+  });
+
+  const renewCodeForm = useForm<z.infer<typeof renewCodeSchema>>({
+    resolver: zodResolver(renewCodeSchema),
+    defaultValues: {
+        renewalDays: 30, // Default renewal period
+    }
   });
 
 
@@ -146,7 +161,7 @@ export default function AdminDashboardContent() {
         setGeneratedCode(null);
         generateCodeForm.clearErrors();
         setProcessingId('generate');
-        const result = await generateAccessCodeAction(values.validityMonths, values.maxAuthorizedIps, values.notes);
+        const result = await generateAccessCodeAction(values.validityDays, values.maxAuthorizedIps, values.notes);
         if (result.success && result.accessCode) {
             toast({ title: 'Success', description: result.message, variant: 'default' });
             setGeneratedCode(result.accessCode);
@@ -185,13 +200,18 @@ export default function AdminDashboardContent() {
     const handleOpenEditModal = (code: AccessCodeData) => {
         setEditingCode(code);
         editCodeForm.reset({
-            // Format the date string for the input field, handle potential invalid dates
             expiresAt: formatExpiryForInput(code.expiresAt),
             maxAuthorizedIps: code.maxAuthorizedIps,
             notes: code.notes || '',
         });
         setIsEditModalOpen(true);
     };
+
+     const handleOpenRenewModal = (code: AccessCodeData) => {
+        setRenewingCode(code);
+        renewCodeForm.reset({ renewalDays: 30 }); // Reset to default days
+        setIsRenewModalOpen(true);
+     };
 
     const handleUpdateCode = async (values: z.infer<typeof editCodeSchema>) => {
         if (!editingCode) return;
@@ -251,6 +271,29 @@ export default function AdminDashboardContent() {
         setProcessingId(null);
         setEditingCode(null);
     };
+
+    const handleRenewCode = async (values: z.infer<typeof renewCodeSchema>) => {
+        if (!renewingCode) return;
+        setProcessingId(renewingCode.id);
+        setIsRenewModalOpen(false); // Close modal immediately
+
+        const result = await renewAccessCodeAction(renewingCode.id, values.renewalDays);
+
+        if (result.success) {
+            toast({
+                title: 'Success',
+                description: `${result.message} New expiry: ${result.newExpiryDate ? formatTimestamp(result.newExpiryDate) : 'Never'}`,
+                variant: 'default'
+            });
+            await fetchData(); // Refresh data
+        } else {
+            toast({ title: 'Error', description: result.message, variant: 'destructive' });
+        }
+
+        setProcessingId(null);
+        setRenewingCode(null);
+    };
+
 
      const handleRemoveIp = async (codeId: string, ipToRemove: string) => {
         setProcessingIp({ codeId, ip: ipToRemove });
@@ -336,7 +379,7 @@ export default function AdminDashboardContent() {
              }
              // Use formatISO to get a reliable ISO string, then slice if needed
              // formatISO handles timezone correctly
-             return formatISO(date).substring(0, 19) + 'Z';
+             return formatISO(date).substring(0, 19) + 'Z'; // Kept formatISO as it's standard
         } catch (error) {
              console.error(`Error formatting expiry for input '${isoString}':`, error);
              return ''; // Return empty on parsing errors
@@ -456,6 +499,19 @@ export default function AdminDashboardContent() {
                                              </TableCell>
                                              <TableCell className="max-w-[150px] truncate text-xs" title={code.notes || undefined}>{code.notes || '-'}</TableCell>
                                              <TableCell className="text-right space-x-1 whitespace-nowrap">
+                                                  {/* Renew Button */}
+                                                  <Button
+                                                      variant="ghost"
+                                                      size="icon"
+                                                      className="h-6 w-6 text-blue-600 hover:text-blue-700 hover:bg-blue-100/50 dark:text-blue-400 dark:hover:text-blue-500 dark:hover:bg-blue-900/50"
+                                                      onClick={() => handleOpenRenewModal(code)}
+                                                      disabled={isProcessingThisCode || !!processingId || !!processingIp}
+                                                      title="Renew Code"
+                                                  >
+                                                      <CalendarPlus className="h-4 w-4" />
+                                                      <span className="sr-only">Renew</span>
+                                                  </Button>
+
                                                   {/* Edit Button */}
                                                    <Button
                                                       variant="ghost"
@@ -539,10 +595,10 @@ export default function AdminDashboardContent() {
                             <form onSubmit={generateCodeForm.handleSubmit(handleGenerateCode)} className="space-y-6">
                                 <FormField
                                     control={generateCodeForm.control}
-                                    name="validityMonths"
+                                    name="validityDays" // Changed from validityMonths
                                     render={({ field }) => (
                                     <FormItem>
-                                        <FormLabel>Validity (Months)</FormLabel>
+                                        <FormLabel>Validity (Days)</FormLabel> {/* Changed label */}
                                         <FormControl>
                                         <Input
                                             type="number"
@@ -650,7 +706,7 @@ export default function AdminDashboardContent() {
                                     <FormLabel className="text-right">Expires At</FormLabel>
                                     <FormControl className="col-span-3">
                                      <Input
-                                        type="text"
+                                        type="text" // Use text for ISO format, consider a date picker if better UX needed
                                         placeholder="YYYY-MM-DDTHH:mm:ss.sssZ or empty"
                                          value={field.value} // Expecting ISO string or empty
                                          onChange={field.onChange}
@@ -716,6 +772,58 @@ export default function AdminDashboardContent() {
              </DialogContent>
          </Dialog>
 
+         {/* Renew Code Modal */}
+         <Dialog open={isRenewModalOpen} onOpenChange={(isOpen) => {
+             setIsRenewModalOpen(isOpen);
+             if (!isOpen) setRenewingCode(null); // Clear renewing state when closing
+         }}>
+            <DialogContent className="sm:max-w-[425px]">
+                <DialogHeader>
+                    <DialogTitle>Renew Access Code: {renewingCode?.code}</DialogTitle>
+                    <DialogDescription>
+                        Extend the validity period for this access code. The code will be activated if inactive.
+                    </DialogDescription>
+                </DialogHeader>
+                {renewingCode && (
+                     <Form {...renewCodeForm}>
+                        <form onSubmit={renewCodeForm.handleSubmit(handleRenewCode)} className="grid gap-4 py-4">
+                            <FormField
+                                control={renewCodeForm.control}
+                                name="renewalDays"
+                                render={({ field }) => (
+                                <FormItem className="grid grid-cols-4 items-center gap-4">
+                                    <FormLabel className="text-right">Add Days</FormLabel>
+                                    <FormControl className="col-span-3">
+                                        <Input
+                                            type="number"
+                                            min="1"
+                                            {...field}
+                                            disabled={renewCodeForm.formState.isSubmitting || processingId === renewingCode.id}
+                                        />
+                                    </FormControl>
+                                    <FormDescription className="col-span-4 text-xs text-muted-foreground text-right">
+                                        Current expiry: {renewingCode.expiresAt ? formatTimestamp(renewingCode.expiresAt) : 'Never'}
+                                    </FormDescription>
+                                    <FormMessage className="col-span-4 text-right" />
+                                </FormItem>
+                                )}
+                            />
+                            <DialogFooter>
+                                <DialogClose asChild>
+                                    <Button type="button" variant="outline" disabled={renewCodeForm.formState.isSubmitting || processingId === renewingCode.id}>Cancel</Button>
+                                </DialogClose>
+                                <Button type="submit" disabled={renewCodeForm.formState.isSubmitting || processingId === renewingCode.id}>
+                                    {renewCodeForm.formState.isSubmitting || processingId === renewingCode.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CalendarPlus className="mr-2 h-4 w-4" />}
+                                    Renew Code
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </Form>
+                )}
+            </DialogContent>
+         </Dialog>
+
+
          {/* Delete Code Confirmation Dialog (ensure only one instance exists) */}
          <AlertDialog open={!!deletingCode} onOpenChange={() => setDeletingCode(null)}>
             <AlertDialogContent>
@@ -747,3 +855,4 @@ export default function AdminDashboardContent() {
      </main>
   );
 }
+
