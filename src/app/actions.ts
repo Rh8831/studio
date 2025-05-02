@@ -1,7 +1,7 @@
 'use server';
 
 import { v4 as uuidv4 } from 'uuid';
-import { addMonths, isBefore, parseISO, isValid as isValidDate } from 'date-fns';
+import { addMonths, isBefore, parseISO, isValid as isValidDate, differenceInMilliseconds } from 'date-fns';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -18,7 +18,7 @@ export interface AuthorizationResult {
 }
 
 // Updated structure for storing access codes in the JSON file
-interface AccessCodeData {
+export interface AccessCodeData { // Exporting for use in admin component
     id: string;           // The code itself (e.g., CD-XXXXXXXX)
     code: string;         // Duplicate of id, for easier reference
     createdAt: string;    // ISO 8601 string
@@ -30,6 +30,15 @@ interface AccessCodeData {
     lastAuthorizedAt: string | null; // ISO 8601 string (Timestamp of the last modification to authorizedIps)
     notes?: string;
 }
+
+interface CleanupResult {
+    success: boolean;
+    message: string;
+    codesCleaned: number;
+    ipsDeleted: number;
+    ipsFailedToDelete: number;
+}
+
 
 // --- File System Helper Functions ---
 
@@ -48,12 +57,12 @@ async function readAccessCodes(): Promise<AccessCodeData[]> {
     }
     // Ensure structure and defaults for backward compatibility
     return codes.map(code => ({
-      id: code.id || uuidv4().substring(0, 8).toUpperCase(), // Ensure ID exists
-      code: code.code || code.id || uuidv4().substring(0, 8).toUpperCase(), // Ensure code exists
+      id: code.id || `CD-${uuidv4().substring(0, 8).toUpperCase()}`, // Ensure ID exists and is unique
+      code: code.code || code.id || `CD-${uuidv4().substring(0, 8).toUpperCase()}`, // Ensure code exists
       createdAt: code.createdAt && isValidDate(parseISO(code.createdAt)) ? parseISO(code.createdAt).toISOString() : new Date(0).toISOString(), // Fallback for safety
       expiresAt: code.expiresAt && isValidDate(parseISO(code.expiresAt)) ? parseISO(code.expiresAt).toISOString() : (code.expiresAt === "" ? "" : new Date(0).toISOString()), // Allow empty string, otherwise default
       isActive: typeof code.isActive === 'boolean' ? code.isActive : false,
-      validityMonths: typeof code.validityMonths === 'number' && code.validityMonths > 0 ? code.validityMonths : 1,
+      validityMonths: typeof code.validityMonths === 'number' && code.validityMonths >= 0 ? code.validityMonths : 1, // Allow 0 for unlimited
       maxAuthorizedIps: typeof code.maxAuthorizedIps === 'number' && code.maxAuthorizedIps > 0 ? code.maxAuthorizedIps : DEFAULT_MAX_IPS, // Default if missing/invalid
       authorizedIps: Array.isArray(code.authorizedIps) ? code.authorizedIps : (code.authorizedIp ? [code.authorizedIp] : []), // Convert old field or default to empty array
       lastAuthorizedAt: code.lastAuthorizedAt && isValidDate(parseISO(code.lastAuthorizedAt)) ? parseISO(code.lastAuthorizedAt).toISOString() : null,
@@ -100,10 +109,11 @@ function generateAccessCode(): string {
 
 /**
  * Calculates the expiry date based on the validity period in months.
- * @param months - Number of months the code should be valid for.
- * @returns ISO 8601 string representation of the expiry date.
+ * @param months - Number of months the code should be valid for. If 0 or less, no expiry date is set.
+ * @returns ISO 8601 string representation of the expiry date, or empty string for no expiry.
  */
 function calculateExpiryDate(months: number): string {
+    if (months <= 0) return ""; // No expiry
     const expiryDate = addMonths(new Date(), months);
     return expiryDate.toISOString();
 }
@@ -316,6 +326,22 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
          const expiresAtDate = parseISO(codeData.expiresAt);
          if (!isValidDate(expiresAtDate) || isNaN(expiresAtDate.getTime()) || isBefore(expiresAtDate, now)) {
             codes[codeIndex].isActive = false; // Deactivate the code
+            console.log(`Deactivating expired code ${accessCode} during authorization attempt.`);
+             // Also attempt to remove currently authorized IPs for this expired code
+             const ipsToDeleteOnExpiry = [...codeData.authorizedIps]; // Clone array
+             let ipsDeletedCount = 0;
+             for (const ip of ipsToDeleteOnExpiry) {
+                 const deleteResult = await deleteIpAction(ip);
+                 if (deleteResult.success) {
+                     ipsDeletedCount++;
+                 } else {
+                     console.warn(`Failed to delete IP ${ip} for expired code ${accessCode}: ${deleteResult.message}`);
+                 }
+             }
+             codes[codeIndex].authorizedIps = []; // Clear local list regardless of API success
+             console.log(`Cleared ${ipsDeletedCount} IPs from ControlD for expired code ${accessCode}.`);
+
+
             await writeAccessCodes(codes); // Write changes
             return { success: false, message: 'Access code has expired.' };
          }
@@ -442,13 +468,34 @@ export async function verifyAdminCredentials(username?: string, password?: strin
  */
 export async function getAccessCodesAction(): Promise<{ success: boolean; codes: AccessCodeData[]; message?: string }> {
     try {
-        const codes = await readAccessCodes();
-        // Sort codes by creation date, newest first
+        let codes = await readAccessCodes();
+
+        // --- Automated Cleanup of Expired Codes ---
+        // Run this check every time codes are fetched in admin panel
+        const cleanup = await cleanupExpiredCodesAction(codes); // Pass current codes
+        if (!cleanup.success) {
+             console.warn(`Cleanup of expired codes failed or partially failed: ${cleanup.message}`);
+             // Still proceed with returning potentially stale data, but log the issue.
+             // Re-read codes if cleanup might have modified them (though currently cleanup modifies passed array)
+             // codes = await readAccessCodes(); // Uncomment if cleanup returns new array instead of modifying
+        } else if (cleanup.codesCleaned > 0 || cleanup.ipsDeleted > 0) {
+             console.log(`Cleanup Result: ${cleanup.message}`);
+             // Since cleanup modifies the array in place, the current `codes` array is updated.
+        }
+        // --- End Cleanup ---
+
+
+        // Sort codes by creation date, newest first (after potential cleanup)
         codes.sort((a, b) => {
              try {
-                return parseISO(b.createdAt).getTime() - parseISO(a.createdAt).getTime();
+                // Handle potentially invalid dates during sort
+                const dateA = parseISO(a.createdAt);
+                const dateB = parseISO(b.createdAt);
+                if (!isValidDate(dateA) || isNaN(dateA.getTime())) return 1; // Push invalid dates down
+                if (!isValidDate(dateB) || isNaN(dateB.getTime())) return -1;
+                return dateB.getTime() - dateA.getTime();
              } catch {
-                 return 0; // Avoid crashing on invalid dates
+                 return 0; // Avoid crashing on unexpected format errors
              }
         });
         return { success: true, codes: codes };
@@ -484,7 +531,7 @@ export async function generateAccessCodeAction(validityMonths: number, maxAuthor
 
 
    const newCode = generateAccessCode();
-   const expiresAt = validityMonths > 0 ? calculateExpiryDate(validityMonths) : ""; // Empty string for no expiry
+   const expiresAt = calculateExpiryDate(validityMonths); // Handles 0 correctly
    const createdAt = new Date().toISOString();
 
    const newCodeData: AccessCodeData = {
@@ -532,6 +579,7 @@ export async function generateAccessCodeAction(validityMonths: number, maxAuthor
 /**
  * Server action for Admins to deactivate an access code.
  * Updates the code's status in the JSON file.
+ * DOES NOT automatically delete IPs from ControlD - use deleteAccessCodeAction for that.
  *
  * @param accessCode The code to deactivate.
  * @returns A promise resolving to { success: boolean; message: string }.
@@ -631,6 +679,7 @@ export async function reactivateAccessCodeAction(accessCode: string): Promise<{ 
 /**
  * Server action for Admins to update an existing access code.
  * Allows modifying expiry date (accepts ISO string or empty string), max IPs, and notes.
+ * If reducing max IPs, attempts to remove excess IPs from ControlD and local list.
  *
  * @param codeId The ID of the code to update.
  * @param updates An object containing the fields to update (expiresAt, maxAuthorizedIps, notes).
@@ -680,17 +729,18 @@ export async function updateAccessCodeAction(
                 const createdAtDate = parseISO(codeToUpdate.createdAt);
                 const expiresAtDate = parseISO(updates.expiresAt);
                 if (isValidDate(createdAtDate) && isValidDate(expiresAtDate)) {
-                     const diffTime = Math.abs(expiresAtDate.getTime() - createdAtDate.getTime());
-                     const diffMonths = Math.ceil(diffTime / (1000 * 60 * 60 * 24 * 30.44)); // Avg days/month
-                     codeToUpdate.validityMonths = Math.max(1, diffMonths); // Ensure at least 1
+                    // Calculate difference in months more accurately
+                    const diffMillis = differenceInMilliseconds(expiresAtDate, createdAtDate);
+                    const months = Math.max(0, Math.round(diffMillis / (1000 * 60 * 60 * 24 * 30.4375))); // Avg days/month
+                    codeToUpdate.validityMonths = months;
                 } else {
                      codeToUpdate.validityMonths = 0; // Or handle invalid date case appropriately
                 }
             } else {
-                // If expiresAt is cleared, set validityMonths to 0 or keep original? Let's set to 0.
+                // If expiresAt is cleared, set validityMonths to 0 (unlimited)
                 codeToUpdate.validityMonths = 0;
             }
-            console.log(`Updated expiry for ${codeId} to ${updates.expiresAt || 'unlimited'}`);
+            console.log(`Updated expiry for ${codeId} to ${updates.expiresAt || 'unlimited'}. Approx validity set to ${codeToUpdate.validityMonths} months.`);
             changed = true;
         }
 
@@ -730,7 +780,11 @@ export async function updateAccessCodeAction(
         }
 
         // Mark last modification time if significant fields changed
-        codeToUpdate.lastAuthorizedAt = new Date().toISOString();
+        // (Expiry or Max IPs are considered significant modifications)
+        if (updates.expiresAt !== undefined || updates.maxAuthorizedIps !== undefined) {
+            codeToUpdate.lastAuthorizedAt = new Date().toISOString();
+        }
+
 
         const writeSuccess = await writeAccessCodes(codes);
         if (!writeSuccess) {
@@ -813,4 +867,154 @@ export async function removeAuthorizedIpAction(codeId: string, ipToRemove: strin
         }
         return { success: false, message: message };
     }
+}
+
+
+/**
+ * Server action for Admins to completely delete an access code.
+ * Removes the code from the JSON file and attempts to delete all associated IPs from ControlD.
+ *
+ * @param codeId The ID of the code to delete.
+ * @returns A promise resolving to { success: boolean, message: string }.
+ */
+export async function deleteAccessCodeAction(codeId: string): Promise<{ success: boolean; message: string }> {
+    if (!codeId) {
+        return { success: false, message: 'Access code ID is required.' };
+    }
+
+    try {
+        let codes = await readAccessCodes();
+        const codeIndex = codes.findIndex(c => c.id === codeId);
+
+        if (codeIndex === -1) {
+            return { success: false, message: 'Access code not found.' };
+        }
+
+        const codeToDelete = codes[codeIndex];
+        const ipsToDelete = [...codeToDelete.authorizedIps]; // Clone the array
+
+        // --- Attempt to delete associated IPs from ControlD ---
+        let ipsDeletedCount = 0;
+        let ipsFailedCount = 0;
+        console.log(`Deleting code ${codeId}. Attempting to remove ${ipsToDelete.length} associated IPs from ControlD.`);
+
+        for (const ip of ipsToDelete) {
+            const deleteResult = await deleteIpAction(ip);
+            if (deleteResult.success) {
+                ipsDeletedCount++;
+                console.log(`Successfully deleted IP ${ip} for code ${codeId} from ControlD.`);
+            } else {
+                ipsFailedCount++;
+                console.warn(`Failed to delete IP ${ip} for code ${codeId} from ControlD: ${deleteResult.message}`);
+            }
+        }
+
+        // --- Remove the code from the local data ---
+        codes.splice(codeIndex, 1); // Remove the code from the array
+
+        const writeSuccess = await writeAccessCodes(codes);
+        if (!writeSuccess) {
+            console.error(`CRITICAL: Failed to write updated code data after deleting code ${codeId}.`);
+            // Return failure as the local record is inconsistent
+             return { success: false, message: `Code removed from ControlD (partially/fully), but failed to update local file. Please check data file.` };
+        }
+
+        let message = `Access code ${codeId} deleted successfully.`;
+        if (ipsToDelete.length > 0) {
+             message += ` Removed ${ipsDeletedCount}/${ipsToDelete.length} associated IPs from ControlD.`;
+             if (ipsFailedCount > 0) {
+                 message += ` (${ipsFailedCount} failed)`;
+             }
+        }
+
+        console.log(message);
+        return { success: true, message: message };
+
+    } catch (error) {
+        console.error(`Error deleting access code ${codeId}:`, error);
+        let message = 'Failed to delete access code due to a server error.';
+        if (error instanceof Error) {
+            message = `Server error: ${error.message}`;
+        }
+        return { success: false, message: message };
+    }
+}
+
+
+/**
+ * Server action (intended for internal use or scheduled task) to clean up expired codes.
+ * It deactivates expired codes and attempts to delete their authorized IPs from ControlD.
+ * Modifies the passed codes array in place and writes changes to the file.
+ *
+ * @param currentCodes The array of access codes (will be modified).
+ * @returns A promise resolving to a CleanupResult object.
+ */
+export async function cleanupExpiredCodesAction(currentCodes: AccessCodeData[]): Promise<CleanupResult> {
+    const now = new Date();
+    let codesCleaned = 0;
+    let ipsDeleted = 0;
+    let ipsFailedToDelete = 0;
+    let needsWrite = false;
+
+    console.log("Running cleanup for expired access codes...");
+
+    for (const code of currentCodes) {
+        // Only check active codes with an expiry date
+        if (code.isActive && code.expiresAt) {
+            try {
+                const expiresAtDate = parseISO(code.expiresAt);
+                if (isValidDate(expiresAtDate) && !isNaN(expiresAtDate.getTime()) && isBefore(expiresAtDate, now)) {
+                    console.log(`Code ${code.code} has expired (${code.expiresAt}). Deactivating and cleaning IPs.`);
+                    code.isActive = false; // Deactivate
+                    codesCleaned++;
+                    needsWrite = true;
+
+                    const ipsToExpire = [...code.authorizedIps]; // Clone
+                    if (ipsToExpire.length > 0) {
+                        console.log(`Attempting to delete ${ipsToExpire.length} IPs for expired code ${code.code}.`);
+                        for (const ip of ipsToExpire) {
+                            const deleteResult = await deleteIpAction(ip);
+                            if (deleteResult.success) {
+                                ipsDeleted++;
+                                console.log(`Successfully deleted IP ${ip} for expired code ${code.code}.`);
+                            } else {
+                                ipsFailedToDelete++;
+                                console.warn(`Failed to delete IP ${ip} for expired code ${code.code}: ${deleteResult.message}`);
+                            }
+                        }
+                        code.authorizedIps = []; // Clear local list after attempting deletion
+                    }
+                }
+            } catch (parseError) {
+                 console.error(`Error parsing expiry date for code ${code.code}: ${code.expiresAt}`, parseError);
+                 // Optionally deactivate codes with invalid expiry dates?
+                 // code.isActive = false; needsWrite = true;
+            }
+        }
+    }
+
+    if (needsWrite) {
+        const writeSuccess = await writeAccessCodes(currentCodes);
+        if (!writeSuccess) {
+             console.error("CRITICAL: Failed to write updated code data after cleaning expired codes.");
+             return {
+                 success: false,
+                 message: `Cleaned ${codesCleaned} codes, attempted to delete ${ipsDeleted + ipsFailedToDelete} IPs (${ipsFailedToDelete} failed), BUT FAILED TO SAVE changes. Data file might be inconsistent.`,
+                 codesCleaned,
+                 ipsDeleted,
+                 ipsFailedToDelete
+             };
+        }
+         console.log(`Expired code cleanup complete. Deactivated ${codesCleaned} codes. Successfully deleted ${ipsDeleted} IPs. Failed to delete ${ipsFailedToDelete} IPs.`);
+    } else {
+         console.log("No expired codes found needing cleanup.");
+    }
+
+    return {
+        success: true,
+        message: `Cleaned up ${codesCleaned} expired codes. Deleted ${ipsDeleted} IPs, ${ipsFailedToDelete} failed.`,
+        codesCleaned,
+        ipsDeleted,
+        ipsFailedToDelete
+    };
 }
