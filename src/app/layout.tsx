@@ -28,6 +28,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning> {/* suppressHydrationWarning for next-themes */}
+      {/* Removed whitespace here */}
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         {/* AuthProvider removed */}
         <ThemeProvider
