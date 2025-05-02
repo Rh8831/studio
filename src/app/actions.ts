@@ -1,13 +1,14 @@
 'use server';
 
 import { v4 as uuidv4 } from 'uuid';
-import { addMonths, isBefore, parseISO } from 'date-fns';
+import { addMonths, isBefore, parseISO, isValid as isValidDate } from 'date-fns';
 import fs from 'fs/promises';
 import path from 'path';
 
 // --- Constants ---
 const DATA_FILE_PATH = path.resolve(process.cwd(), 'data', 'accessCodes.json');
 const CONTROLD_API_URL = "https://api.controld.com/access";
+const DEFAULT_MAX_IPS = 1;
 
 // --- Interfaces ---
 export interface AuthorizationResult {
@@ -16,16 +17,17 @@ export interface AuthorizationResult {
   dnsServers?: string[]; // Only present on successful POST
 }
 
-// Define the structure for storing access codes in the JSON file
+// Updated structure for storing access codes in the JSON file
 interface AccessCodeData {
     id: string;           // The code itself (e.g., CD-XXXXXXXX)
     code: string;         // Duplicate of id, for easier reference
     createdAt: string;    // ISO 8601 string
-    expiresAt: string;    // ISO 8601 string
+    expiresAt: string;    // ISO 8601 string (Can be empty string "" if no expiry)
     isActive: boolean;
-    validityMonths: number;
-    authorizedIp: string | null;
-    lastAuthorizedAt: string | null; // ISO 8601 string
+    validityMonths: number; // Represents the original intended duration, might not match expiresAt if edited
+    maxAuthorizedIps: number; // New: Maximum number of IPs allowed
+    authorizedIps: string[]; // New: Array of authorized IPs
+    lastAuthorizedAt: string | null; // ISO 8601 string (Timestamp of the last modification to authorizedIps)
     notes?: string;
 }
 
@@ -44,12 +46,18 @@ async function readAccessCodes(): Promise<AccessCodeData[]> {
         console.error("Data file does not contain a valid JSON array.");
         return []; // Return empty array if structure is wrong
     }
-    // Ensure date strings are valid (optional, basic check)
+    // Ensure structure and defaults for backward compatibility
     return codes.map(code => ({
-      ...code,
-      createdAt: code.createdAt ? new Date(code.createdAt).toISOString() : new Date(0).toISOString(), // Fallback for safety
-      expiresAt: code.expiresAt ? new Date(code.expiresAt).toISOString() : new Date(0).toISOString(),
-      lastAuthorizedAt: code.lastAuthorizedAt ? new Date(code.lastAuthorizedAt).toISOString() : null,
+      id: code.id || uuidv4().substring(0, 8).toUpperCase(), // Ensure ID exists
+      code: code.code || code.id || uuidv4().substring(0, 8).toUpperCase(), // Ensure code exists
+      createdAt: code.createdAt && isValidDate(parseISO(code.createdAt)) ? parseISO(code.createdAt).toISOString() : new Date(0).toISOString(), // Fallback for safety
+      expiresAt: code.expiresAt && isValidDate(parseISO(code.expiresAt)) ? parseISO(code.expiresAt).toISOString() : (code.expiresAt === "" ? "" : new Date(0).toISOString()), // Allow empty string, otherwise default
+      isActive: typeof code.isActive === 'boolean' ? code.isActive : false,
+      validityMonths: typeof code.validityMonths === 'number' && code.validityMonths > 0 ? code.validityMonths : 1,
+      maxAuthorizedIps: typeof code.maxAuthorizedIps === 'number' && code.maxAuthorizedIps > 0 ? code.maxAuthorizedIps : DEFAULT_MAX_IPS, // Default if missing/invalid
+      authorizedIps: Array.isArray(code.authorizedIps) ? code.authorizedIps : (code.authorizedIp ? [code.authorizedIp] : []), // Convert old field or default to empty array
+      lastAuthorizedAt: code.lastAuthorizedAt && isValidDate(parseISO(code.lastAuthorizedAt)) ? parseISO(code.lastAuthorizedAt).toISOString() : null,
+      notes: code.notes || '',
     }));
   } catch (error: any) {
     if (error.code === 'ENOENT') {
@@ -81,7 +89,7 @@ async function writeAccessCodes(codes: AccessCodeData[]): Promise<boolean> {
 }
 
 
-// --- Helper Functions (Keep existing UUID/Date logic) ---
+// --- Helper Functions ---
 
 /**
  * Generates a unique access code.
@@ -123,6 +131,14 @@ async function _callControlDApi(method: 'POST' | 'DELETE', ipAddress: string): P
     };
   }
 
+  // Basic IP validation (consider more robust validation if needed)
+  const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
+  if (!ipRegex.test(ipAddress)) {
+      console.error(`Invalid IP address format provided to ControlD API: ${ipAddress}`);
+      return { success: false, message: 'Invalid IP address format.' };
+  }
+
+
   const payload = new URLSearchParams({
     "device_id": deviceId,
     "ips[]": ipAddress,
@@ -142,23 +158,50 @@ async function _callControlDApi(method: 'POST' | 'DELETE', ipAddress: string): P
       cache: 'no-store', // Ensure fresh request every time
     });
 
-    const responseData = await response.json();
-    console.log(`ControlD API ${method} Response for IP ${ipAddress}:`, responseData);
+    let responseData: any;
+    try {
+        responseData = await response.json();
+        console.log(`ControlD API ${method} Response for IP ${ipAddress}:`, responseData);
+    } catch (jsonError) {
+        // Handle cases where the response is not valid JSON (e.g., 5xx errors with plain text)
+        const textResponse = await response.text();
+        console.error(`ControlD API ${method} returned non-JSON response (Status ${response.status}):`, textResponse);
+        return {
+            success: false,
+            message: `ControlD API error (Status ${response.status}): ${textResponse.substring(0, 100)}...`, // Show snippet
+        };
+    }
+
 
     if (!response.ok) {
       let errorMessage = `API ${method} request failed with status ${response.status}.`;
       if (responseData?.error?.message) {
           errorMessage = responseData.error.message;
       } else if (responseData?.message) {
+          // ControlD sometimes returns errors in the 'message' field even on non-2xx status
           errorMessage = responseData.message;
+      } else if (typeof responseData?.error === 'string') {
+          errorMessage = responseData.error;
       }
       console.error(`ControlD API ${method} Error:`, errorMessage);
+      // Handle specific known error messages
+      if (errorMessage.includes("IP doesn't exists")) {
+           if (method === 'DELETE') {
+              console.log(`ControlD reported IP ${ipAddress} doesn't exist during DELETE. Treating as success.`);
+              return { success: true, message: `IP ${ipAddress} was not found in ControlD (already removed).` };
+           } else {
+               // If POST fails with "doesn't exists", that's unexpected
+               return { success: false, message: `ControlD Error (POST): ${errorMessage}` };
+           }
+      }
+
       return {
         success: false,
         message: `Error from ControlD: ${errorMessage}`,
       };
     }
 
+    // Check responseData.success specifically for boolean true
     if (responseData.success === true) {
         const successMessage = responseData.message || `IP address ${method === 'POST' ? 'authorized' : 'deleted'} successfully.`;
       return {
@@ -168,8 +211,9 @@ async function _callControlDApi(method: 'POST' | 'DELETE', ipAddress: string): P
         dnsServers: method === 'POST' ? ['76.76.2.113', '76.76.10.113'] : undefined,
       };
     } else {
-        const failureMessage = responseData.message || `ControlD reported an unsuccessful ${method} operation.`;
-        console.warn(`ControlD ${method} Operation Unsuccessful:`, failureMessage);
+        // Handle cases where response.ok is true but responseData.success is false or missing
+        const failureMessage = responseData.message || `ControlD reported an unsuccessful ${method} operation (but status was ${response.status}).`;
+        console.warn(`ControlD ${method} Operation Reported Unsuccessful:`, failureMessage, responseData);
         return {
             success: false,
             message: failureMessage,
@@ -180,7 +224,7 @@ async function _callControlDApi(method: 'POST' | 'DELETE', ipAddress: string): P
     console.error(`Error during ControlD API ${method} call for IP ${ipAddress}:`, error);
     let message = `An unexpected error occurred while contacting the ControlD service (${method}).`;
     if (error instanceof Error) {
-        message = error.message;
+        message = `Network or fetch error: ${error.message}`;
     }
     return {
       success: false,
@@ -206,25 +250,33 @@ export async function authorizeIpAction(ipAddress: string): Promise<Authorizatio
 /**
  * Server action to delete an IP address via the ControlD API (DELETE).
  * This function runs ONLY on the server.
+ * Handles "IP doesn't exists" as a success case for deletion.
  *
  * @param ipAddress The IP address to delete.
  * @returns A promise resolving to an AuthorizationResult (without dnsServers).
  */
 export async function deleteIpAction(ipAddress: string): Promise<AuthorizationResult> {
     console.log(`Attempting to delete IP: ${ipAddress} from ControlD on the server.`);
-    // Intentionally using POST method for deletion as per user request/API behavior
-    // Update: Reverted to DELETE method as standard practice, assuming API supports it.
-    // If DELETE doesn't work, change back to POST.
-    return _callControlDApi('DELETE', ipAddress);
+    const result = await _callControlDApi('DELETE', ipAddress);
+
+    // If the API call itself was successful OR if the specific error was "IP doesn't exists"
+    if (result.success || (result.message.includes("IP doesn't exists") && !result.success)) {
+        console.log(`Deletion considered successful for IP ${ipAddress} (Result: ${result.message})`);
+        return { success: true, message: result.message || `IP ${ipAddress} deleted or already removed.` };
+    } else {
+         console.error(`Deletion failed for IP ${ipAddress}: ${result.message}`);
+        return { success: false, message: result.message }; // Return the original failure message
+    }
 }
 
 
 /**
  * Server action to authorize an IP address using a provided access code.
- * Checks code validity and expiry from the JSON file.
- * If the code has a previously authorized IP, it attempts to DELETE it via ControlD API first.
+ * Checks code validity and expiry.
+ * Manages the list of authorized IPs based on `maxAuthorizedIps`.
+ * If adding the new IP exceeds the limit, it attempts to DELETE the oldest IP via ControlD API.
  * Then, it authorizes the new IP via ControlD API (POST).
- * Updates the authorized IP in the JSON file.
+ * Updates the authorized IPs list in the JSON file.
  *
  * @param accessCode The access code provided by the user.
  * @param newIpAddress The new IP address to authorize.
@@ -234,11 +286,17 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
    if (!accessCode || !newIpAddress) {
         return { success: false, message: 'Access code and IP address are required.' };
    }
+    // Basic IP validation
+   const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
+   if (!ipRegex.test(newIpAddress)) {
+       return { success: false, message: 'Invalid IP address format provided.' };
+   }
+
 
    console.log(`Attempting to authorize NEW IP: ${newIpAddress} using code: ${accessCode}`);
 
    try {
-     const codes = await readAccessCodes();
+     let codes = await readAccessCodes();
      const codeIndex = codes.findIndex(c => c.code === accessCode);
 
      if (codeIndex === -1) {
@@ -252,61 +310,93 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
        return { success: false, message: 'Access code is not active.' };
      }
 
-     // Check expiry date
-     const now = new Date();
-     const expiresAtDate = parseISO(codeData.expiresAt); // Use parseISO
-     if (isBefore(expiresAtDate, now)) {
-        // Deactivate the code
-        codes[codeIndex].isActive = false;
-        await writeAccessCodes(codes); // Write changes
-        return { success: false, message: 'Access code has expired.' };
+     // Check expiry date (only if expiresAt is set)
+     if (codeData.expiresAt) {
+         const now = new Date();
+         const expiresAtDate = parseISO(codeData.expiresAt);
+         if (!isValidDate(expiresAtDate) || isNaN(expiresAtDate.getTime()) || isBefore(expiresAtDate, now)) {
+            codes[codeIndex].isActive = false; // Deactivate the code
+            await writeAccessCodes(codes); // Write changes
+            return { success: false, message: 'Access code has expired.' };
+         }
      }
 
-     // --- Delete Old IP if exists ---
-     const oldIpAddress = codeData.authorizedIp;
-     if (oldIpAddress && oldIpAddress !== newIpAddress) {
-       console.log(`Code ${accessCode} has existing IP ${oldIpAddress}. Attempting to delete it.`);
-       const deleteResult = await deleteIpAction(oldIpAddress);
-       if (!deleteResult.success) {
-         // Log the error but proceed with authorizing the new IP
-         console.warn(`Failed to delete old IP ${oldIpAddress} for code ${accessCode}: ${deleteResult.message}. Proceeding with authorization.`);
-         // Optionally return an error here if deleting the old IP is critical
-         // return { success: false, message: `Failed to remove previous IP: ${deleteResult.message}` };
-       } else {
-           console.log(`Successfully deleted old IP ${oldIpAddress} for code ${accessCode}.`);
-       }
-     } else if (oldIpAddress === newIpAddress) {
-        console.log(`IP address ${newIpAddress} is already authorized for code ${accessCode}. Re-authorizing.`);
-        // No need to delete, just proceed to authorize (POST)
+     // --- IP Management Logic ---
+     const currentIps = codeData.authorizedIps || [];
+     const maxIps = codeData.maxAuthorizedIps;
+     let ipToDelete: string | null = null;
+
+     // Check if the IP is already authorized
+     if (currentIps.includes(newIpAddress)) {
+        console.log(`IP ${newIpAddress} is already authorized for code ${accessCode}. Re-authorizing.`);
+        // Proceed to re-authorize (POST) without changing the list
+     } else {
+         // IP is new, check if adding it exceeds the limit
+         if (currentIps.length >= maxIps) {
+             // Limit reached or exceeded, need to remove the oldest IP
+             ipToDelete = currentIps[0]; // Oldest IP is at the beginning
+             console.log(`Code ${accessCode} reached IP limit (${maxIps}). Oldest IP ${ipToDelete} will be removed.`);
+
+             // --- Delete Oldest IP from ControlD ---
+             const deleteResult = await deleteIpAction(ipToDelete);
+             if (!deleteResult.success) {
+                 // Log the error but proceed with authorizing the new IP
+                 // The user's primary goal is to authorize the NEW IP.
+                 console.warn(`Failed to delete oldest IP ${ipToDelete} for code ${accessCode}: ${deleteResult.message}. Proceeding with authorization.`);
+                 // Optionally, you could return an error here if deletion is critical,
+                 // but it might block the user from using their code.
+                 // return { success: false, message: `Failed to remove oldest IP: ${deleteResult.message}` };
+             } else {
+                 console.log(`Successfully deleted oldest IP ${ipToDelete} for code ${accessCode} from ControlD.`);
+             }
+             // Remove the oldest IP from our list locally
+             codeData.authorizedIps.shift();
+         }
+         // Add the new IP to the end of the list
+         codeData.authorizedIps.push(newIpAddress);
+         console.log(`Adding new IP ${newIpAddress} to code ${accessCode}. Current IPs: ${codeData.authorizedIps.join(', ')}`);
      }
 
-     // --- Authorize New IP ---
-     console.log(`Authorizing new IP ${newIpAddress} for code ${accessCode} via ControlD POST.`);
-     const authorizeResult = await authorizeIpAction(newIpAddress); // Use POST for authorization
+     // --- Authorize New IP via ControlD ---
+     console.log(`Authorizing IP ${newIpAddress} for code ${accessCode} via ControlD POST.`);
+     const authorizeResult = await authorizeIpAction(newIpAddress);
 
      if (!authorizeResult.success) {
-        // Don't update file if ControlD authorization fails
+        // If ControlD authorization fails, revert the local IP list changes (if any)
+        if (!currentIps.includes(newIpAddress) && ipToDelete) {
+            // We added the new IP and removed an old one
+            codeData.authorizedIps.pop(); // Remove the newly added IP
+            codeData.authorizedIps.unshift(ipToDelete); // Add the old IP back
+            console.log(`ControlD authorization failed. Reverted local IP list for code ${accessCode}.`);
+        } else if (!currentIps.includes(newIpAddress)) {
+             // We just added the new IP (limit not reached)
+             codeData.authorizedIps.pop(); // Remove the newly added IP
+             console.log(`ControlD authorization failed. Reverted local IP list for code ${accessCode}.`);
+        }
        return { success: false, message: `ControlD authorization failed: ${authorizeResult.message}` };
      }
 
      // --- Update code data and write back to file ---
-     codes[codeIndex].authorizedIp = newIpAddress;
-     codes[codeIndex].lastAuthorizedAt = new Date().toISOString(); // Store as ISO string
+     codes[codeIndex].lastAuthorizedAt = new Date().toISOString(); // Update timestamp
 
      const writeSuccess = await writeAccessCodes(codes);
      if (!writeSuccess) {
-        // Handle potential write error, maybe rollback or log issue
-        console.error(`Failed to write updated code data for ${accessCode}`);
-        // Decide if this should be a user-facing error or just logged
-        return { success: false, message: 'Authorization successful, but failed to record update. Please contact support if issues persist.' };
+        // Handle potential write error. The IP *is* authorized in ControlD, but our record is stale.
+        console.error(`CRITICAL: Failed to write updated code data for ${accessCode} after successful ControlD authorization.`);
+        // Return success but with a warning message.
+        return {
+            success: true, // ControlD call was successful
+            message: 'IP authorized, but failed to update local record. Please contact support if issues persist.',
+            dnsServers: authorizeResult.dnsServers,
+         };
      }
 
-     console.log(`Successfully authorized NEW IP ${newIpAddress} for code ${accessCode}`);
+     console.log(`Successfully authorized IP ${newIpAddress} for code ${accessCode}. Authorized IPs: ${codes[codeIndex].authorizedIps.join(', ')}`);
 
      // Return success with DNS servers from the ControlD POST result
      return {
        success: true,
-       message: authorizeResult.message || 'IP authorized successfully using access code.',
+       message: authorizeResult.message || `IP ${newIpAddress} authorized successfully using access code.`,
        dnsServers: authorizeResult.dnsServers,
      };
 
@@ -328,12 +418,6 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
 
 /**
  * Verifies the provided admin credentials against environment variables.
- * THIS IS A VERY BASIC and INSECURE method, suitable only for local development/testing.
- * DO NOT use this in a production environment. Use a proper authentication library.
- *
- * @param username The submitted username.
- * @param password The submitted password.
- * @returns A promise resolving to { success: boolean, message: string }.
  */
 export async function verifyAdminCredentials(username?: string, password?: string): Promise<{ success: boolean; message: string }> {
     const expectedUsername = process.env.ADMIN_USERNAME;
@@ -355,16 +439,18 @@ export async function verifyAdminCredentials(username?: string, password?: strin
 /**
  * Server action for Admins to get all access codes.
  * Reads codes from the JSON file.
- * NOTE: This action itself doesn't have auth, relies on the calling context (page) to be protected.
- * @returns A promise resolving to { success: boolean, codes: AccessCodeData[], message?: string }.
  */
 export async function getAccessCodesAction(): Promise<{ success: boolean; codes: AccessCodeData[]; message?: string }> {
-    // The actual check happens on the page level now.
-    // If this action could be called from elsewhere, add the check here too.
     try {
         const codes = await readAccessCodes();
         // Sort codes by creation date, newest first
-        codes.sort((a, b) => parseISO(b.createdAt).getTime() - parseISO(a.createdAt).getTime());
+        codes.sort((a, b) => {
+             try {
+                return parseISO(b.createdAt).getTime() - parseISO(a.createdAt).getTime();
+             } catch {
+                 return 0; // Avoid crashing on invalid dates
+             }
+        });
         return { success: true, codes: codes };
     } catch (error) {
         console.error("Error getting access codes:", error);
@@ -379,22 +465,26 @@ export async function getAccessCodesAction(): Promise<{ success: boolean; codes:
 
 /**
  * Server action for Admins to generate a new access code.
- * Stores the code, validity period, and initial state in the JSON file.
+ * Stores the code, validity period, max IPs, and initial state in the JSON file.
  * Codes are generated as ACTIVE by default.
- * NOTE: This action itself doesn't have auth, relies on the calling context (page) to be protected.
  *
- * @param validityMonths - How many months the code should be valid for.
+ * @param validityMonths - How many months the code should be valid for. If 0 or less, no expiry date is set.
+ * @param maxAuthorizedIps - Maximum number of simultaneous IPs allowed.
  * @param notes - Optional admin notes about the code/user.
  * @returns A promise resolving to { success: boolean, message: string, accessCode?: string }.
  */
-export async function generateAccessCodeAction(validityMonths: number, notes?: string): Promise<{ success: boolean; message: string; accessCode?: string }> {
-    // The actual check happens on the page level now.
-   if (validityMonths <= 0) {
-        return { success: false, message: 'Validity period must be positive.' };
+export async function generateAccessCodeAction(validityMonths: number, maxAuthorizedIps: number, notes?: string): Promise<{ success: boolean; message: string; accessCode?: string }> {
+   // Allow 0 for validityMonths to mean no expiry
+   if (validityMonths < 0) {
+        return { success: false, message: 'Validity period cannot be negative.' };
+   }
+   if (maxAuthorizedIps <= 0) {
+        return { success: false, message: 'Maximum authorized IPs must be at least 1.' };
    }
 
+
    const newCode = generateAccessCode();
-   const expiresAt = calculateExpiryDate(validityMonths);
+   const expiresAt = validityMonths > 0 ? calculateExpiryDate(validityMonths) : ""; // Empty string for no expiry
    const createdAt = new Date().toISOString();
 
    const newCodeData: AccessCodeData = {
@@ -403,8 +493,9 @@ export async function generateAccessCodeAction(validityMonths: number, notes?: s
      createdAt: createdAt,
      expiresAt: expiresAt,
      isActive: true,
-     validityMonths: validityMonths,
-     authorizedIp: null,
+     validityMonths: validityMonths, // Store the intended validity
+     maxAuthorizedIps: maxAuthorizedIps, // Store the limit
+     authorizedIps: [], // Initialize as empty array
      lastAuthorizedAt: null,
      notes: notes || '',
    };
@@ -425,7 +516,7 @@ export async function generateAccessCodeAction(validityMonths: number, notes?: s
          return { success: false, message: 'Failed to save the new access code.' };
      }
 
-     console.log(`Generated new active access code: ${newCode}, valid for ${validityMonths} months.`);
+     console.log(`Generated new active access code: ${newCode}, valid for ${validityMonths > 0 ? validityMonths + ' months' : 'unlimited'}, max IPs: ${maxAuthorizedIps}.`);
      return { success: true, message: 'Access code generated successfully.', accessCode: newCode };
 
    } catch (error) {
@@ -441,19 +532,17 @@ export async function generateAccessCodeAction(validityMonths: number, notes?: s
 /**
  * Server action for Admins to deactivate an access code.
  * Updates the code's status in the JSON file.
- * NOTE: This action itself doesn't have auth, relies on the calling context (page) to be protected.
  *
  * @param accessCode The code to deactivate.
- * @returns A promise resolving to { success: boolean, message: string }.
+ * @returns A promise resolving to { success: boolean; message: string }.
  */
 export async function deactivateAccessCodeAction(accessCode: string): Promise<{ success: boolean; message: string }> {
-    // The actual check happens on the page level now.
    if (!accessCode) {
        return { success: false, message: 'Access code is required.' };
    }
 
    try {
-     const codes = await readAccessCodes();
+     let codes = await readAccessCodes();
      const codeIndex = codes.findIndex(c => c.code === accessCode);
 
      if (codeIndex === -1) {
@@ -487,31 +576,31 @@ export async function deactivateAccessCodeAction(accessCode: string): Promise<{ 
 /**
  * Server action for Admins to reactivate an access code.
  * Updates the code's status in the JSON file.
- * NOTE: This action itself doesn't have auth, relies on the calling context (page) to be protected.
  *
  * @param accessCode The code to reactivate.
- * @returns A promise resolving to { success: boolean, message: string }.
+ * @returns A promise resolving to { success: boolean; message: string }.
  */
 export async function reactivateAccessCodeAction(accessCode: string): Promise<{ success: boolean; message: string }> {
-    // The actual check happens on the page level now.
     if (!accessCode) {
         return { success: false, message: 'Access code is required.' };
     }
 
     try {
-        const codes = await readAccessCodes();
+        let codes = await readAccessCodes();
         const codeIndex = codes.findIndex(c => c.code === accessCode);
 
         if (codeIndex === -1) {
             return { success: false, message: 'Access code not found.' };
         }
 
-        // Optional: Check if expired before reactivating
-        const now = new Date();
-        const expiresAtDate = parseISO(codes[codeIndex].expiresAt);
-        if (isBefore(expiresAtDate, now)) {
-            // Allow reactivation even if expired, admin decision.
-            console.warn(`Reactivating expired code ${accessCode}. Expiry date: ${codes[codeIndex].expiresAt}`);
+        // Optional: Check if expired before reactivating (only if expiresAt is set)
+        if (codes[codeIndex].expiresAt) {
+            const now = new Date();
+            const expiresAtDate = parseISO(codes[codeIndex].expiresAt);
+            if (!isValidDate(expiresAtDate) || isNaN(expiresAtDate.getTime()) || isBefore(expiresAtDate, now)) {
+                console.warn(`Reactivating expired code ${accessCode}. Expiry date: ${codes[codeIndex].expiresAt}`);
+                // Admin might want to update expiry manually after reactivation
+            }
         }
 
         if (codes[codeIndex].isActive) {
@@ -531,6 +620,194 @@ export async function reactivateAccessCodeAction(accessCode: string): Promise<{ 
     } catch (error) {
         console.error(`Error reactivating access code ${accessCode}:`, error);
         let message = 'Failed to reactivate access code due to a server error.';
+        if (error instanceof Error) {
+            message = `Server error: ${error.message}`;
+        }
+        return { success: false, message: message };
+    }
+}
+
+
+/**
+ * Server action for Admins to update an existing access code.
+ * Allows modifying expiry date (accepts ISO string or empty string), max IPs, and notes.
+ *
+ * @param codeId The ID of the code to update.
+ * @param updates An object containing the fields to update (expiresAt, maxAuthorizedIps, notes).
+ * @returns A promise resolving to { success: boolean, message: string }.
+ */
+export async function updateAccessCodeAction(
+    codeId: string,
+    updates: { expiresAt?: string; maxAuthorizedIps?: number; notes?: string }
+): Promise<{ success: boolean; message: string }> {
+    if (!codeId) {
+        return { success: false, message: 'Access code ID is required.' };
+    }
+
+    // Validate updates
+    if (updates.expiresAt && updates.expiresAt !== "") { // Check only if not empty string
+        try {
+            const date = parseISO(updates.expiresAt);
+            if (!isValidDate(date) || isNaN(date.getTime())) {
+                return { success: false, message: 'Invalid expiry date format provided. Use YYYY-MM-DDTHH:mm:ss.sssZ or leave empty.' };
+            }
+        } catch {
+             return { success: false, message: 'Invalid expiry date format provided.' };
+        }
+    }
+    if (updates.maxAuthorizedIps !== undefined && updates.maxAuthorizedIps <= 0) {
+        return { success: false, message: 'Maximum authorized IPs must be at least 1.' };
+    }
+
+    try {
+        let codes = await readAccessCodes();
+        const codeIndex = codes.findIndex(c => c.id === codeId);
+
+        if (codeIndex === -1) {
+            return { success: false, message: 'Access code not found.' };
+        }
+
+        const codeToUpdate = codes[codeIndex];
+        let changed = false;
+
+        // Handle expiry update (accepts ISO string or empty string)
+        if (updates.expiresAt !== undefined && codeToUpdate.expiresAt !== updates.expiresAt) {
+            codeToUpdate.expiresAt = updates.expiresAt; // Directly assign ISO string or empty string
+
+            // Recalculate validityMonths based on new expiry and creation date (approximate)
+            // Only if expiresAt is a valid date string
+            if (updates.expiresAt && updates.expiresAt !== "") {
+                const createdAtDate = parseISO(codeToUpdate.createdAt);
+                const expiresAtDate = parseISO(updates.expiresAt);
+                if (isValidDate(createdAtDate) && isValidDate(expiresAtDate)) {
+                     const diffTime = Math.abs(expiresAtDate.getTime() - createdAtDate.getTime());
+                     const diffMonths = Math.ceil(diffTime / (1000 * 60 * 60 * 24 * 30.44)); // Avg days/month
+                     codeToUpdate.validityMonths = Math.max(1, diffMonths); // Ensure at least 1
+                } else {
+                     codeToUpdate.validityMonths = 0; // Or handle invalid date case appropriately
+                }
+            } else {
+                // If expiresAt is cleared, set validityMonths to 0 or keep original? Let's set to 0.
+                codeToUpdate.validityMonths = 0;
+            }
+            console.log(`Updated expiry for ${codeId} to ${updates.expiresAt || 'unlimited'}`);
+            changed = true;
+        }
+
+        if (updates.maxAuthorizedIps !== undefined && codeToUpdate.maxAuthorizedIps !== updates.maxAuthorizedIps) {
+            // If reducing max IPs, potentially remove excess IPs from ControlD and local list
+            if (updates.maxAuthorizedIps < codeToUpdate.maxAuthorizedIps && codeToUpdate.authorizedIps.length > updates.maxAuthorizedIps) {
+                const ipsToRemoveCount = codeToUpdate.authorizedIps.length - updates.maxAuthorizedIps;
+                const ipsToRemove = codeToUpdate.authorizedIps.slice(0, ipsToRemoveCount); // Remove oldest IPs
+
+                console.warn(`Reducing max IPs for ${codeId} to ${updates.maxAuthorizedIps}. Removing ${ipsToRemoveCount} oldest IPs: ${ipsToRemove.join(', ')}`);
+
+                for (const ipToRemove of ipsToRemove) {
+                    const deleteResult = await deleteIpAction(ipToRemove);
+                    if (!deleteResult.success) {
+                        console.error(`Failed to delete excess IP ${ipToRemove} for code ${codeId} from ControlD: ${deleteResult.message}`);
+                        // Decide how to handle this: stop update, continue, log only?
+                        // For now, log and continue the update.
+                    }
+                }
+                // Update local list after attempting removal
+                codeToUpdate.authorizedIps = codeToUpdate.authorizedIps.slice(ipsToRemoveCount);
+            }
+            codeToUpdate.maxAuthorizedIps = updates.maxAuthorizedIps;
+            console.log(`Updated max IPs for ${codeId} to ${updates.maxAuthorizedIps}`);
+            changed = true;
+        }
+
+
+        if (updates.notes !== undefined && codeToUpdate.notes !== updates.notes) {
+            codeToUpdate.notes = updates.notes;
+            console.log(`Updated notes for ${codeId}`);
+            changed = true;
+        }
+
+        if (!changed) {
+             return { success: true, message: 'No changes detected for the access code.' };
+        }
+
+        // Mark last modification time if significant fields changed
+        codeToUpdate.lastAuthorizedAt = new Date().toISOString();
+
+        const writeSuccess = await writeAccessCodes(codes);
+        if (!writeSuccess) {
+            return { success: false, message: 'Failed to save the updated access code.' };
+        }
+
+        console.log(`Successfully updated access code: ${codeId}`);
+        return { success: true, message: 'Access code updated successfully.' };
+
+    } catch (error) {
+        console.error(`Error updating access code ${codeId}:`, error);
+        let message = 'Failed to update access code due to a server error.';
+        if (error instanceof Error) {
+            message = `Server error: ${error.message}`;
+        }
+        return { success: false, message: message };
+    }
+}
+
+/**
+ * Server action for Admins to remove a specific authorized IP from a code.
+ * Also attempts to delete the IP via the ControlD API.
+ *
+ * @param codeId The ID of the code.
+ * @param ipToRemove The specific IP address to remove.
+ * @returns A promise resolving to { success: boolean, message: string }.
+ */
+export async function removeAuthorizedIpAction(codeId: string, ipToRemove: string): Promise<{ success: boolean; message: string }> {
+    if (!codeId || !ipToRemove) {
+        return { success: false, message: 'Access code ID and IP address are required.' };
+    }
+
+    try {
+        let codes = await readAccessCodes();
+        const codeIndex = codes.findIndex(c => c.id === codeId);
+
+        if (codeIndex === -1) {
+            return { success: false, message: 'Access code not found.' };
+        }
+
+        const codeData = codes[codeIndex];
+        const ipIndex = codeData.authorizedIps.indexOf(ipToRemove);
+
+        if (ipIndex === -1) {
+            return { success: false, message: `IP address ${ipToRemove} not found for this code.` };
+        }
+
+        // --- Delete IP from ControlD ---
+        console.log(`Attempting to delete IP ${ipToRemove} from ControlD for code ${codeId}.`);
+        const deleteResult = await deleteIpAction(ipToRemove);
+
+        if (!deleteResult.success) {
+            // Log warning, but proceed to remove locally as ControlD might be inconsistent or the IP might already be gone.
+            console.warn(`Failed to delete IP ${ipToRemove} from ControlD (or it was already gone): ${deleteResult.message}. Removing locally.`);
+            // Optionally return error if strict consistency is needed:
+            // return { success: false, message: `Failed to delete IP from ControlD: ${deleteResult.message}` };
+        } else {
+            console.log(`Successfully deleted IP ${ipToRemove} from ControlD (or confirmed removal).`);
+        }
+
+        // --- Remove IP from local data ---
+        codeData.authorizedIps.splice(ipIndex, 1);
+        codeData.lastAuthorizedAt = new Date().toISOString(); // Update timestamp
+
+        const writeSuccess = await writeAccessCodes(codes);
+        if (!writeSuccess) {
+            console.error(`CRITICAL: Failed to write updated code data for ${codeId} after removing IP ${ipToRemove}.`);
+            // Return success but with a warning
+            return { success: true, message: `IP removed locally, but failed to update file. Please verify.` };
+        }
+
+        console.log(`Successfully removed authorized IP ${ipToRemove} from code ${codeId}.`);
+        return { success: true, message: `IP address ${ipToRemove} removed successfully.` };
+
+    } catch (error) {
+        console.error(`Error removing authorized IP ${ipToRemove} for code ${codeId}:`, error);
+        let message = 'Failed to remove authorized IP due to a server error.';
         if (error instanceof Error) {
             message = `Server error: ${error.message}`;
         }
