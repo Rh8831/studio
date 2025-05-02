@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-// import { useAuth } from '@/context/auth-context'; // Auth context no longer used for admin check here
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -23,9 +22,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useToast } from '@/hooks/use-toast';
 import { ShieldAlert, CheckCircle, ExternalLink, Download, KeyRound, Link as LinkIcon, Loader2, Copy, PlusCircle, RefreshCw } from 'lucide-react';
-import { collection, query, getDocs, doc, updateDoc, orderBy, where, Timestamp, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, getDocs, doc, updateDoc, orderBy, where, Timestamp, addDoc, serverTimestamp, getDoc } from 'firebase/firestore'; // Added getDoc
 import { db } from '@/lib/firebase';
 import { formatDistanceToNow, format } from 'date-fns';
+import { isBefore } from 'date-fns'; // Added isBefore
 import { activateAccessCodeAction, generateAccessCodeAction, linkPaymentToCodeAction } from '@/app/actions';
 
 // Data structures
@@ -59,7 +59,6 @@ const generateCodeSchema = z.object({
 });
 
 export default function AdminPage() {
-  // const { user, loading: authLoading } = useAuth(); // No longer using auth context for admin check
   const router = useRouter();
   const { toast } = useToast();
   const [isAdmin, setIsAdmin] = useState(false); // State to track admin status (placeholder)
@@ -69,6 +68,7 @@ export default function AdminPage() {
   const [loadingData, setLoadingData] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null); // For payment/code actions
   const [generatedCode, setGeneratedCode] = useState<string | null>(null); // To display newly generated code
+  const [firebaseAvailable, setFirebaseAvailable] = useState(false); // Check if Firebase is ready
 
   const generateCodeForm = useForm<z.infer<typeof generateCodeSchema>>({
     resolver: zodResolver(generateCodeSchema),
@@ -78,9 +78,23 @@ export default function AdminPage() {
     },
   });
 
+  // --- Check Firebase availability ---
+  useEffect(() => {
+      if (db) {
+          setFirebaseAvailable(true);
+      } else {
+          toast({
+              title: 'Database Unavailable',
+              description: 'Firebase Firestore is not configured. Admin panel functionality is limited.',
+              variant: 'destructive',
+              duration: 10000,
+          });
+      }
+  }, [toast]);
+
   // --- Fetching Data ---
   const fetchData = async () => {
-     if (!db) {
+     if (!firebaseAvailable || !db) { // Check again before fetching
         toast({ title: 'Error', description: 'Database not available.', variant: 'destructive' });
         setLoadingData(false);
         return;
@@ -122,47 +136,34 @@ export default function AdminPage() {
 
   useEffect(() => {
     // --- Simulate Admin Check ---
-    // In a real app, replace this with a secure method to verify admin status
-    // (e.g., checking a custom claim, a specific admin user ID, etc.)
     const verifyAdmin = async () => {
-      // Example: Check if a specific environment variable is set for simplicity
-      // Or query Firestore for a specific admin user document (less secure if not done carefully)
-      // const isAdminUser = process.env.ADMIN_SECRET === 'your_secret'; // Example: DON'T DO THIS IN PRODUCTION
       const isAdminUser = true; // Assume admin for UI demo for now
       setIsAdmin(isAdminUser);
 
-      if (isAdminUser) {
-        await fetchData(); // Fetch data only if admin
-      } else {
-        // Redirect non-admins immediately
+      if (isAdminUser && firebaseAvailable) { // Only fetch if admin AND Firebase is ready
+        await fetchData();
+      } else if (!isAdminUser) {
         toast({ title: 'Access Denied', description: 'You do not have permission.', variant: 'destructive' });
         router.push('/'); // Redirect to home page
       }
+      // If !firebaseAvailable, the error toast is already shown
       setLoadingAdminCheck(false);
     };
 
     verifyAdmin();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router]); // Run only once on mount
+  }, [router, firebaseAvailable]); // Re-run if firebaseAvailable changes
 
 
   // --- Handlers ---
 
   const handleApprovePayment = async (submission: PaymentSubmission) => {
-    setProcessingId(submission.id);
-    console.log(`Approving submission ${submission.id}`);
-
-    if (!db) {
+     if (!firebaseAvailable || !db) { // Check Firebase before action
         toast({ title: 'Error', description: 'Database not available.', variant: 'destructive' });
-        setProcessingId(null);
         return;
     }
-
-    // Logic:
-    // 1. Check if already approved/rejected or already linked to an active code.
-    // 2. Find an associated *inactive* code (if one was pre-generated and linked) OR generate a new one.
-    // 3. Activate the code.
-    // 4. Update the payment submission status to 'approved' and link the code ID.
+    setProcessingId(submission.id);
+    console.log(`Approving submission ${submission.id}`);
 
     try {
         let codeToActivate: AccessCode | null = null;
@@ -234,13 +235,12 @@ export default function AdminPage() {
   };
 
   const handleRejectPayment = async (submissionId: string) => {
-    setProcessingId(submissionId);
-    console.log(`Rejecting submission ${submissionId}`);
-     if (!db) {
+    if (!firebaseAvailable || !db) { // Check Firebase before action
         toast({ title: 'Error', description: 'Database not available.', variant: 'destructive' });
-        setProcessingId(null);
         return;
     }
+    setProcessingId(submissionId);
+    console.log(`Rejecting submission ${submissionId}`);
 
     try {
         const subDocRef = doc(db, 'paymentSubmissions', submissionId);
@@ -267,6 +267,10 @@ export default function AdminPage() {
   };
 
     const handleGenerateCode = async (values: z.infer<typeof generateCodeSchema>) => {
+         if (!firebaseAvailable) { // Check Firebase before action
+            toast({ title: 'Error', description: 'Database not available.', variant: 'destructive' });
+            return;
+        }
         setGeneratedCode(null); // Clear previous
         generateCodeForm.clearErrors(); // Clear previous errors
         const result = await generateAccessCodeAction(values.validityMonths, values.notes);
@@ -338,23 +342,33 @@ export default function AdminPage() {
     <main className="flex min-h-[calc(100vh-4rem)] flex-col items-start p-4 sm:p-8 lg:p-12 bg-gradient-to-br from-background to-secondary/50">
        <div className="flex justify-between items-center w-full mb-6">
             <h1 className="text-3xl font-bold text-foreground">Admin Dashboard</h1>
-             <Button variant="outline" size="sm" onClick={fetchData} disabled={loadingData}>
+             <Button variant="outline" size="sm" onClick={fetchData} disabled={loadingData || !firebaseAvailable}>
                 <RefreshCw className={`h-4 w-4 ${loadingData ? 'animate-spin' : ''}`} />
                 <span className="ml-2 hidden sm:inline">Refresh Data</span>
              </Button>
        </div>
 
+        {!firebaseAvailable && (
+             <Card className="w-full mb-6 border-destructive">
+                 <CardHeader>
+                     <CardTitle className="text-destructive">Database Unavailable</CardTitle>
+                 </CardHeader>
+                 <CardContent>
+                     <p>Firebase Firestore is not configured or failed to initialize. Please check your environment variables and console for errors. Admin functionality is limited.</p>
+                 </CardContent>
+             </Card>
+         )}
 
         <Tabs defaultValue="payments" className="w-full">
             <TabsList className="grid w-full grid-cols-3 mb-6">
-                <TabsTrigger value="payments">Payments</TabsTrigger>
-                <TabsTrigger value="codes">Access Codes</TabsTrigger>
-                <TabsTrigger value="generate">Generate Code</TabsTrigger>
+                <TabsTrigger value="payments" disabled={!firebaseAvailable}>Payments</TabsTrigger>
+                <TabsTrigger value="codes" disabled={!firebaseAvailable}>Access Codes</TabsTrigger>
+                <TabsTrigger value="generate" disabled={!firebaseAvailable}>Generate Code</TabsTrigger>
             </TabsList>
 
             {/* Payment Submissions Tab */}
             <TabsContent value="payments">
-                <Card className="w-full shadow-lg rounded-xl border border-border">
+                <Card className={`w-full shadow-lg rounded-xl border border-border ${!firebaseAvailable ? 'opacity-50 pointer-events-none' : ''}`}>
                     <CardHeader>
                     <CardTitle>Payment Submissions</CardTitle>
                     <CardDescription>Review and manage user payment receipts.</CardDescription>
@@ -384,7 +398,7 @@ export default function AdminPage() {
                                     {formatRelativeTimestamp(sub.submittedAt)}
                                 </TableCell>
                                 <TableCell>
-                                    <Button variant="outline" size="icon" asChild>
+                                    <Button variant="outline" size="icon" asChild disabled={!firebaseAvailable}>
                                         <a href={sub.receiptUrl} target="_blank" rel="noopener noreferrer" title={`View Receipt ${sub.id}`}>
                                             <Download className="h-4 w-4" />
                                         </a>
@@ -411,7 +425,7 @@ export default function AdminPage() {
                                         variant="ghost"
                                         size="sm"
                                         onClick={() => handleApprovePayment(sub)}
-                                        disabled={!!processingId}
+                                        disabled={!!processingId || !firebaseAvailable}
                                         className="text-green-600 hover:text-green-700 hover:bg-green-100/50"
                                         >
                                         Approve
@@ -420,7 +434,7 @@ export default function AdminPage() {
                                         variant="ghost"
                                         size="sm"
                                         onClick={() => handleRejectPayment(sub.id)}
-                                        disabled={!!processingId}
+                                        disabled={!!processingId || !firebaseAvailable}
                                         className="text-red-600 hover:text-red-700 hover:bg-red-100/50"
                                     >
                                         Reject
@@ -442,7 +456,7 @@ export default function AdminPage() {
 
             {/* Access Codes Tab */}
             <TabsContent value="codes">
-                 <Card className="w-full shadow-lg rounded-xl border border-border">
+                 <Card className={`w-full shadow-lg rounded-xl border border-border ${!firebaseAvailable ? 'opacity-50 pointer-events-none' : ''}`}>
                      <CardHeader>
                          <CardTitle>Access Codes</CardTitle>
                          <CardDescription>View generated access codes and their status.</CardDescription>
@@ -505,7 +519,7 @@ export default function AdminPage() {
 
             {/* Generate Code Tab */}
             <TabsContent value="generate">
-                <Card className="w-full max-w-md mx-auto shadow-lg rounded-xl border border-border">
+                <Card className={`w-full max-w-md mx-auto shadow-lg rounded-xl border border-border ${!firebaseAvailable ? 'opacity-50 pointer-events-none' : ''}`}>
                     <CardHeader>
                         <CardTitle>Generate New Access Code</CardTitle>
                         <CardDescription>Create a new code for a user.</CardDescription>
@@ -525,7 +539,7 @@ export default function AdminPage() {
                                             min="1"
                                             {...field}
                                             className="text-foreground"
-                                            disabled={generateCodeForm.formState.isSubmitting}
+                                            disabled={generateCodeForm.formState.isSubmitting || !firebaseAvailable}
                                         />
                                         </FormControl>
                                         <FormMessage />
@@ -544,14 +558,14 @@ export default function AdminPage() {
                                             {...field}
                                             className="text-foreground placeholder:text-muted-foreground resize-none"
                                             rows={3}
-                                            disabled={generateCodeForm.formState.isSubmitting}
+                                            disabled={generateCodeForm.formState.isSubmitting || !firebaseAvailable}
                                         />
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>
                                     )}
                                 />
-                                 <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={generateCodeForm.formState.isSubmitting}>
+                                 <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={generateCodeForm.formState.isSubmitting || !firebaseAvailable}>
                                     {generateCodeForm.formState.isSubmitting ? (
                                     <>
                                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />

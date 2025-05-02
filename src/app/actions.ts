@@ -74,7 +74,7 @@ export async function authorizeIpAction(ipAddress: string): Promise<Authorizatio
       method: 'POST',
       headers: headers,
       body: payload.toString(),
-      cache: 'no-store',
+      cache: 'no-store', // Ensure fresh request every time
     });
 
     const responseData = await response.json();
@@ -94,13 +94,15 @@ export async function authorizeIpAction(ipAddress: string): Promise<Authorizatio
       };
     }
 
+    // Check specifically for ControlD's success indicator
     if (responseData.success === true) {
       return {
         success: true,
         message: responseData.message || 'IP address authorized successfully.',
-        dnsServers: ['76.76.2.113', '76.76.10.113'], // Include DNS servers on success
+        dnsServers: ['76.76.2.113', '76.76.10.113'], // Assuming these are the fixed DNS servers for the service
       };
     } else {
+        // Even if response.ok is true, ControlD might report failure in its payload
         const failureMessage = responseData.message || 'ControlD reported an unsuccessful operation.';
         console.warn("ControlD Operation Unsuccessful:", failureMessage);
         return {
@@ -111,9 +113,14 @@ export async function authorizeIpAction(ipAddress: string): Promise<Authorizatio
 
   } catch (error) {
     console.error('Error authorizing IP via ControlD API:', error);
+    // Handle potential network errors or JSON parsing errors
+    let message = 'An unexpected error occurred while contacting the authorization service.';
+    if (error instanceof Error) {
+        message = error.message; // Provide more specific error if possible
+    }
     return {
       success: false,
-      message: 'An unexpected error occurred while contacting the authorization service.',
+      message: message,
     };
   }
 }
@@ -131,8 +138,10 @@ export async function authorizeIpAction(ipAddress: string): Promise<Authorizatio
  * @returns A promise resolving to an AuthorizationResult.
  */
 export async function authorizeIpWithCodeAction(accessCode: string, ipAddress: string): Promise<AuthorizationResult> {
+   // Check if Firestore is available
    if (!db) {
-     return { success: false, message: 'Database connection not available.' };
+     console.error("authorizeIpWithCodeAction: Firestore database is not initialized.");
+     return { success: false, message: 'Database service is unavailable. Please try again later or contact support.' };
    }
    if (!accessCode || !ipAddress) {
         return { success: false, message: 'Access code and IP address are required.' };
@@ -189,9 +198,14 @@ export async function authorizeIpWithCodeAction(accessCode: string, ipAddress: s
 
    } catch (error) {
      console.error('Error authorizing IP with code:', error);
+     // Handle potential Firestore errors
+     let message = 'An unexpected server error occurred during code validation or authorization.';
+      if (error instanceof Error) {
+        message = `Server error: ${error.message}`;
+     }
      return {
        success: false,
-       message: 'An unexpected server error occurred during code validation or authorization.',
+       message: message,
      };
    }
 }
@@ -209,12 +223,16 @@ export async function authorizeIpWithCodeAction(accessCode: string, ipAddress: s
  * @returns A promise resolving to { success: boolean, message: string, accessCode?: string }.
  */
 export async function generateAccessCodeAction(validityMonths: number, notes?: string): Promise<{ success: boolean; message: string; accessCode?: string }> {
+   // Check if Firestore is available
    if (!db) {
-     return { success: false, message: 'Database connection not available.' };
+     console.error("generateAccessCodeAction: Firestore database is not initialized.");
+     return { success: false, message: 'Database service is unavailable.' };
    }
     // --- TODO: Implement Admin Check ---
+    // This check should happen *before* any database operations.
     // const isAdmin = await checkAdminStatus(); // Replace with your actual admin check logic
     // if (!isAdmin) {
+    //   console.warn("Unauthorized attempt to generate access code.");
     //   return { success: false, message: 'Unauthorized: Admin privileges required.' };
     // }
     // --- End Admin Check ---
@@ -254,7 +272,11 @@ export async function generateAccessCodeAction(validityMonths: number, notes?: s
 
    } catch (error) {
      console.error('Error generating access code:', error);
-     return { success: false, message: 'Failed to generate access code due to a server error.' };
+      let message = 'Failed to generate access code due to a server error.';
+      if (error instanceof Error) {
+          message = `Server error: ${error.message}`;
+      }
+     return { success: false, message: message };
    }
 }
 
@@ -269,12 +291,15 @@ export async function generateAccessCodeAction(validityMonths: number, notes?: s
  * @returns A promise resolving to { success: boolean, message: string }.
  */
 export async function activateAccessCodeAction(accessCode: string, paymentSubmissionId?: string): Promise<{ success: boolean; message: string }> {
+     // Check if Firestore is available
      if (!db) {
-         return { success: false, message: 'Database connection not available.' };
+         console.error("activateAccessCodeAction: Firestore database is not initialized.");
+         return { success: false, message: 'Database service is unavailable.' };
      }
     // --- TODO: Implement Admin Check ---
     // const isAdmin = await checkAdminStatus();
     // if (!isAdmin) {
+    //   console.warn(`Unauthorized attempt to activate code: ${accessCode}`);
     //   return { success: false, message: 'Unauthorized: Admin privileges required.' };
     // }
     // --- End Admin Check ---
@@ -298,12 +323,16 @@ export async function activateAccessCodeAction(accessCode: string, paymentSubmis
 
      await updateDoc(codeDocRef, updateData);
 
-     console.log(`Activated access code: ${accessCode}`);
+     console.log(`Activated access code: ${accessCode}${paymentSubmissionId ? ` and linked to payment ${paymentSubmissionId}` : ''}`);
      return { success: true, message: `Access code ${accessCode} activated successfully.` };
 
    } catch (error) {
      console.error(`Error activating access code ${accessCode}:`, error);
-     return { success: false, message: 'Failed to activate access code due to a server error.' };
+     let message = 'Failed to activate access code due to a server error.';
+     if (error instanceof Error) {
+         message = `Server error: ${error.message}`;
+     }
+     return { success: false, message: message };
    }
 }
 
@@ -316,12 +345,15 @@ export async function activateAccessCodeAction(accessCode: string, paymentSubmis
  * @returns A promise resolving to { success: boolean, message: string }.
  */
 export async function linkPaymentToCodeAction(accessCode: string, paymentSubmissionId: string): Promise<{ success: boolean; message: string }> {
+    // Check if Firestore is available
     if (!db) {
-        return { success: false, message: 'Database connection not available.' };
+        console.error("linkPaymentToCodeAction: Firestore database is not initialized.");
+        return { success: false, message: 'Database service is unavailable.' };
     }
     // --- TODO: Implement Admin Check ---
     // const isAdmin = await checkAdminStatus();
     // if (!isAdmin) {
+    //   console.warn(`Unauthorized attempt to link payment ${paymentSubmissionId} to code ${accessCode}`);
     //   return { success: false, message: 'Unauthorized: Admin privileges required.' };
     // }
     // --- End Admin Check ---
@@ -338,7 +370,7 @@ export async function linkPaymentToCodeAction(accessCode: string, paymentSubmiss
        return { success: false, message: 'Access code not found.' };
      }
 
-     // Potentially check if payment submission exists too
+     // Potentially check if payment submission exists too before linking
 
      await updateDoc(codeDocRef, {
        paymentSubmissionId: paymentSubmissionId,
@@ -349,7 +381,11 @@ export async function linkPaymentToCodeAction(accessCode: string, paymentSubmiss
 
    } catch (error) {
      console.error(`Error linking payment ${paymentSubmissionId} to code ${accessCode}:`, error);
-     return { success: false, message: 'Failed to link payment due to a server error.' };
+     let message = 'Failed to link payment due to a server error.';
+      if (error instanceof Error) {
+          message = `Server error: ${error.message}`;
+      }
+     return { success: false, message: message };
    }
 }
 
@@ -368,8 +404,10 @@ export async function submitPaymentProofAction(formData: {
   transactionId?: string;
   notes?: string;
 }): Promise<{ success: boolean; message: string; submissionId?: string }> {
+  // Check if Firestore is available
   if (!db) {
-    return { success: false, message: 'Database connection not available.' };
+     console.error("submitPaymentProofAction: Firestore database is not initialized.");
+    return { success: false, message: 'Database service is unavailable. Please try again later or contact support.' };
   }
   if (!formData.receiptUrl) {
     return { success: false, message: 'Receipt URL is required.' };
@@ -395,9 +433,13 @@ export async function submitPaymentProofAction(formData: {
     };
   } catch (error) {
     console.error('Error submitting payment proof:', error);
+    let message = 'Failed to submit payment proof due to a server error.';
+    if (error instanceof Error) {
+        message = `Server error: ${error.message}`;
+    }
     return {
       success: false,
-      message: 'Failed to submit payment proof due to a server error.',
+      message: message,
     };
   }
 }

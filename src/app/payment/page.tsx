@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-// import { useAuth } from '@/context/auth-context'; // No longer needed
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
@@ -10,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import {
   Form,
   FormControl,
-  FormDescription, // Added FormDescription to imports
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -43,14 +42,27 @@ const formSchema = z.object({
 });
 
 export default function PaymentPage() {
-  // const { user, loading: authLoading } = useAuth(); // No longer needed
   const router = useRouter();
   const [isPending, setIsPending] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const { toast } = useToast();
+  const [firebaseAvailable, setFirebaseAvailable] = useState(false);
 
-  // No useEffect for auth check needed anymore
+   useEffect(() => {
+     // Check if Firebase services are available on mount
+     if (storage && db) {
+       setFirebaseAvailable(true);
+     } else {
+        toast({
+            title: 'Service Unavailable',
+            description: 'Firebase services are not configured. Payment submission is disabled.',
+            variant: 'destructive',
+            duration: 10000,
+        });
+     }
+   }, [toast]);
+
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -70,7 +82,11 @@ export default function PaymentPage() {
    }, [receiptFile]);
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
-    // No user check needed
+     if (!firebaseAvailable) {
+        toast({ title: 'Error', description: 'Firebase services not available. Cannot submit.', variant: 'destructive' });
+        return;
+     }
+     // Redundant check, but safe
      if (!storage || !db) {
         toast({ title: 'Error', description: 'Storage or database service not available.', variant: 'destructive' });
         return;
@@ -81,6 +97,7 @@ export default function PaymentPage() {
     const file = values.receipt[0];
 
     // --- Upload file to Firebase Storage ---
+    // Use a unique path including a timestamp or user ID if available
     const storageRef = ref(storage, `payment_receipts/${Date.now()}_${file.name}`);
     const uploadTask = uploadBytesResumable(storageRef, file);
 
@@ -148,10 +165,6 @@ export default function PaymentPage() {
     );
   }
 
-  // No loading check for auth needed
-  // if (authLoading || !user) {
-  //   return null;
-  // }
 
   return (
     <main className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center p-4 sm:p-8 lg:p-12 bg-gradient-to-br from-background to-secondary/50">
@@ -163,8 +176,11 @@ export default function PaymentPage() {
           <CardTitle className="text-2xl font-bold text-foreground">Submit Payment Proof</CardTitle>
           <CardDescription className="text-muted-foreground">
             Upload your payment receipt (PDF or Image) for manual verification.
-            You will receive an access code via email once approved.
+            You will receive an access code once approved.
           </CardDescription>
+           {!firebaseAvailable && (
+                <p className="text-sm text-destructive font-medium mt-2">Firebase not configured. Upload is disabled.</p>
+            )}
         </CardHeader>
         <CardContent>
           <Form {...form}>
@@ -185,12 +201,12 @@ export default function PaymentPage() {
                              onChange(event.target.files);
                            }}
                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                           disabled={isPending}
+                           disabled={isPending || !firebaseAvailable}
                            accept={ACCEPTED_FILE_TYPES.join(',')}
                          />
                          <label
                            htmlFor="receipt-upload" // Match the input id
-                           className={`flex items-center justify-center w-full h-32 px-4 transition bg-background border-2 border-dashed rounded-md appearance-none cursor-pointer border-input hover:border-accent focus:outline-none ${isPending ? 'cursor-not-allowed opacity-50' : ''}`}
+                           className={`flex items-center justify-center w-full h-32 px-4 transition bg-background border-2 border-dashed rounded-md appearance-none border-input hover:border-accent focus:outline-none ${isPending || !firebaseAvailable ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
                          >
                            {fileName ? (
                              <span className="font-medium text-foreground truncate">{fileName}</span>
@@ -224,7 +240,7 @@ export default function PaymentPage() {
                         placeholder="e.g., PAYPAL-123XYZ, Order #, etc."
                         {...field}
                         className="text-foreground placeholder:text-muted-foreground"
-                        disabled={isPending}
+                        disabled={isPending || !firebaseAvailable}
                       />
                     </FormControl>
                      <FormDescription>Helps us match your payment faster.</FormDescription>
@@ -245,7 +261,7 @@ export default function PaymentPage() {
                         {...field}
                         className="text-foreground placeholder:text-muted-foreground resize-none"
                         rows={3}
-                        disabled={isPending}
+                        disabled={isPending || !firebaseAvailable}
                       />
                     </FormControl>
                     <FormDescription>Include your email if you want the code sent there.</FormDescription>
@@ -254,7 +270,7 @@ export default function PaymentPage() {
                 )}
               />
 
-              <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isPending || uploadProgress !== null}>
+              <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isPending || uploadProgress !== null || !firebaseAvailable}>
                 {isPending ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
