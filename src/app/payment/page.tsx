@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import {
   Form,
   FormControl,
+  FormDescription, // Added FormDescription to imports
   FormField,
   FormItem,
   FormLabel,
