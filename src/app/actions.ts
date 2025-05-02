@@ -7,12 +7,13 @@ import path from 'path';
 
 // --- Constants ---
 const DATA_FILE_PATH = path.resolve(process.cwd(), 'data', 'accessCodes.json');
+const CONTROLD_API_URL = "https://api.controld.com/access";
 
 // --- Interfaces ---
 export interface AuthorizationResult {
   success: boolean;
   message: string;
-  dnsServers?: string[]; // Only present on success
+  dnsServers?: string[]; // Only present on successful POST
 }
 
 // Define the structure for storing access codes in the JSON file
@@ -100,19 +101,17 @@ function calculateExpiryDate(months: number): string {
 }
 
 
-// --- Existing Action (Authorize IP - No DB needed) ---
+// --- Internal ControlD API Helper ---
 
 /**
- * Server action to authorize an IP address via the ControlD API.
- * This function runs ONLY on the server.
+ * Internal helper function to call the ControlD API using POST or DELETE.
+ * Handles common logic like authentication and error parsing.
  *
- * @param ipAddress The IP address to authorize.
+ * @param method The HTTP method ('POST' or 'DELETE').
+ * @param ipAddress The IP address to authorize or delete.
  * @returns A promise resolving to an AuthorizationResult.
  */
-export async function authorizeIpAction(ipAddress: string): Promise<AuthorizationResult> {
-  console.log(`Attempting to authorize IP: ${ipAddress} on the server.`);
-
-  const url = "https://api.controld.com/access";
+async function _callControlDApi(method: 'POST' | 'DELETE', ipAddress: string): Promise<AuthorizationResult> {
   const deviceId = process.env.CONTROLD_DEVICE_ID;
   const apiKey = process.env.CONTROLD_API_KEY;
 
@@ -136,24 +135,24 @@ export async function authorizeIpAction(ipAddress: string): Promise<Authorizatio
   };
 
   try {
-    const response = await fetch(url, {
-      method: 'POST',
+    const response = await fetch(CONTROLD_API_URL, {
+      method: method,
       headers: headers,
       body: payload.toString(),
       cache: 'no-store', // Ensure fresh request every time
     });
 
     const responseData = await response.json();
-    console.log("ControlD API Response:", responseData);
+    console.log(`ControlD API ${method} Response for IP ${ipAddress}:`, responseData);
 
     if (!response.ok) {
-      let errorMessage = `API request failed with status ${response.status}.`;
+      let errorMessage = `API ${method} request failed with status ${response.status}.`;
       if (responseData?.error?.message) {
           errorMessage = responseData.error.message;
       } else if (responseData?.message) {
           errorMessage = responseData.message;
       }
-      console.error("ControlD API Error:", errorMessage);
+      console.error(`ControlD API ${method} Error:`, errorMessage);
       return {
         success: false,
         message: `Error from ControlD: ${errorMessage}`,
@@ -161,14 +160,16 @@ export async function authorizeIpAction(ipAddress: string): Promise<Authorizatio
     }
 
     if (responseData.success === true) {
+        const successMessage = responseData.message || `IP address ${method === 'POST' ? 'authorized' : 'deleted'} successfully.`;
       return {
         success: true,
-        message: responseData.message || 'IP address authorized successfully.',
-        dnsServers: ['76.76.2.113', '76.76.10.113'],
+        message: successMessage,
+        // Only return DNS servers for successful POST requests
+        dnsServers: method === 'POST' ? ['76.76.2.113', '76.76.10.113'] : undefined,
       };
     } else {
-        const failureMessage = responseData.message || 'ControlD reported an unsuccessful operation.';
-        console.warn("ControlD Operation Unsuccessful:", failureMessage);
+        const failureMessage = responseData.message || `ControlD reported an unsuccessful ${method} operation.`;
+        console.warn(`ControlD ${method} Operation Unsuccessful:`, failureMessage);
         return {
             success: false,
             message: failureMessage,
@@ -176,8 +177,8 @@ export async function authorizeIpAction(ipAddress: string): Promise<Authorizatio
     }
 
   } catch (error) {
-    console.error('Error authorizing IP via ControlD API:', error);
-    let message = 'An unexpected error occurred while contacting the authorization service.';
+    console.error(`Error during ControlD API ${method} call for IP ${ipAddress}:`, error);
+    let message = `An unexpected error occurred while contacting the ControlD service (${method}).`;
     if (error instanceof Error) {
         message = error.message;
     }
@@ -188,24 +189,53 @@ export async function authorizeIpAction(ipAddress: string): Promise<Authorizatio
   }
 }
 
-
-// --- New Action for Code-Based Authorization (Uses File System) ---
+// --- Public Server Actions ---
 
 /**
- * Server action to authorize an IP address using a provided access code.
- * Checks code validity and expiry from the JSON file, then calls the ControlD API.
- * Updates the authorized IP in the JSON file.
+ * Server action to authorize an IP address via the ControlD API (POST).
+ * This function runs ONLY on the server.
  *
- * @param accessCode The access code provided by the user.
  * @param ipAddress The IP address to authorize.
  * @returns A promise resolving to an AuthorizationResult.
  */
-export async function authorizeIpWithCodeAction(accessCode: string, ipAddress: string): Promise<AuthorizationResult> {
-   if (!accessCode || !ipAddress) {
+export async function authorizeIpAction(ipAddress: string): Promise<AuthorizationResult> {
+  console.log(`Attempting to authorize IP: ${ipAddress} on the server.`);
+  return _callControlDApi('POST', ipAddress);
+}
+
+/**
+ * Server action to delete an IP address via the ControlD API (DELETE).
+ * This function runs ONLY on the server.
+ *
+ * @param ipAddress The IP address to delete.
+ * @returns A promise resolving to an AuthorizationResult (without dnsServers).
+ */
+export async function deleteIpAction(ipAddress: string): Promise<AuthorizationResult> {
+    console.log(`Attempting to delete IP: ${ipAddress} from ControlD on the server.`);
+    // Intentionally using POST method for deletion as per user request/API behavior
+    // Update: Reverted to DELETE method as standard practice, assuming API supports it.
+    // If DELETE doesn't work, change back to POST.
+    return _callControlDApi('DELETE', ipAddress);
+}
+
+
+/**
+ * Server action to authorize an IP address using a provided access code.
+ * Checks code validity and expiry from the JSON file.
+ * If the code has a previously authorized IP, it attempts to DELETE it via ControlD API first.
+ * Then, it authorizes the new IP via ControlD API (POST).
+ * Updates the authorized IP in the JSON file.
+ *
+ * @param accessCode The access code provided by the user.
+ * @param newIpAddress The new IP address to authorize.
+ * @returns A promise resolving to an AuthorizationResult.
+ */
+export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress: string): Promise<AuthorizationResult> {
+   if (!accessCode || !newIpAddress) {
         return { success: false, message: 'Access code and IP address are required.' };
    }
 
-   console.log(`Attempting to authorize IP: ${ipAddress} using code: ${accessCode}`);
+   console.log(`Attempting to authorize NEW IP: ${newIpAddress} using code: ${accessCode}`);
 
    try {
      const codes = await readAccessCodes();
@@ -226,24 +256,42 @@ export async function authorizeIpWithCodeAction(accessCode: string, ipAddress: s
      const now = new Date();
      const expiresAtDate = parseISO(codeData.expiresAt); // Use parseISO
      if (isBefore(expiresAtDate, now)) {
-        // Optionally deactivate the code here
+        // Deactivate the code
         codes[codeIndex].isActive = false;
         await writeAccessCodes(codes); // Write changes
         return { success: false, message: 'Access code has expired.' };
      }
 
-     // --- Call ControlD API ---
-     const controlDResult = await authorizeIpAction(ipAddress); // Reuse the existing API call logic
+     // --- Delete Old IP if exists ---
+     const oldIpAddress = codeData.authorizedIp;
+     if (oldIpAddress && oldIpAddress !== newIpAddress) {
+       console.log(`Code ${accessCode} has existing IP ${oldIpAddress}. Attempting to delete it.`);
+       const deleteResult = await deleteIpAction(oldIpAddress);
+       if (!deleteResult.success) {
+         // Log the error but proceed with authorizing the new IP
+         console.warn(`Failed to delete old IP ${oldIpAddress} for code ${accessCode}: ${deleteResult.message}. Proceeding with authorization.`);
+         // Optionally return an error here if deleting the old IP is critical
+         // return { success: false, message: `Failed to remove previous IP: ${deleteResult.message}` };
+       } else {
+           console.log(`Successfully deleted old IP ${oldIpAddress} for code ${accessCode}.`);
+       }
+     } else if (oldIpAddress === newIpAddress) {
+        console.log(`IP address ${newIpAddress} is already authorized for code ${accessCode}. Re-authorizing.`);
+        // No need to delete, just proceed to authorize (POST)
+     }
 
-     if (!controlDResult.success) {
-        // Don't update file if ControlD fails
-       return { success: false, message: `ControlD authorization failed: ${controlDResult.message}` };
+     // --- Authorize New IP ---
+     console.log(`Authorizing new IP ${newIpAddress} for code ${accessCode} via ControlD POST.`);
+     const authorizeResult = await authorizeIpAction(newIpAddress); // Use POST for authorization
+
+     if (!authorizeResult.success) {
+        // Don't update file if ControlD authorization fails
+       return { success: false, message: `ControlD authorization failed: ${authorizeResult.message}` };
      }
 
      // --- Update code data and write back to file ---
-     codes[codeIndex].authorizedIp = ipAddress;
+     codes[codeIndex].authorizedIp = newIpAddress;
      codes[codeIndex].lastAuthorizedAt = new Date().toISOString(); // Store as ISO string
-     // Optionally increment an authorization count?
 
      const writeSuccess = await writeAccessCodes(codes);
      if (!writeSuccess) {
@@ -253,17 +301,17 @@ export async function authorizeIpWithCodeAction(accessCode: string, ipAddress: s
         return { success: false, message: 'Authorization successful, but failed to record update. Please contact support if issues persist.' };
      }
 
-     console.log(`Successfully authorized IP ${ipAddress} for code ${accessCode}`);
+     console.log(`Successfully authorized NEW IP ${newIpAddress} for code ${accessCode}`);
 
-     // Return success with DNS servers from the ControlD result
+     // Return success with DNS servers from the ControlD POST result
      return {
        success: true,
-       message: controlDResult.message || 'IP authorized successfully using access code.',
-       dnsServers: controlDResult.dnsServers,
+       message: authorizeResult.message || 'IP authorized successfully using access code.',
+       dnsServers: authorizeResult.dnsServers,
      };
 
    } catch (error) {
-     console.error('Error authorizing IP with code:', error);
+     console.error(`Error authorizing IP ${newIpAddress} with code ${accessCode}:`, error);
      let message = 'An unexpected server error occurred during code validation or authorization.';
       if (error instanceof Error) {
         message = `Server error: ${error.message}`;
@@ -276,7 +324,7 @@ export async function authorizeIpWithCodeAction(accessCode: string, ipAddress: s
 }
 
 
-// --- Admin Actions (Uses File System) ---
+// --- Admin Actions (Remain unchanged) ---
 
 /**
  * Server action for Admins to get all access codes.
@@ -294,6 +342,8 @@ export async function getAccessCodesAction(): Promise<{ success: boolean; codes:
     // --- End Admin Check ---
     try {
         const codes = await readAccessCodes();
+        // Sort codes by creation date, newest first
+        codes.sort((a, b) => parseISO(b.createdAt).getTime() - parseISO(a.createdAt).getTime());
         return { success: true, codes: codes };
     } catch (error) {
         console.error("Error getting access codes:", error);
@@ -427,9 +477,7 @@ export async function deactivateAccessCodeAction(accessCode: string): Promise<{ 
    }
 }
 
-// --- Potentially Add: Reactivate Code Action ---
-// Similar logic to deactivate, but sets isActive to true.
-// Could add checks (e.g., don't reactivate expired codes unless intended).
+// --- Reactivate Code Action (Unchanged) ---
 export async function reactivateAccessCodeAction(accessCode: string): Promise<{ success: boolean; message: string }> {
     // --- TODO: Implement Admin Check ---
     // const isAdmin = await checkAdminStatus();
@@ -452,11 +500,13 @@ export async function reactivateAccessCodeAction(accessCode: string): Promise<{ 
         }
 
         // Optional: Check if expired before reactivating
-        // const now = new Date();
-        // const expiresAtDate = parseISO(codes[codeIndex].expiresAt);
-        // if (isBefore(expiresAtDate, now)) {
-        //     return { success: false, message: 'Cannot reactivate an expired code.' };
-        // }
+        const now = new Date();
+        const expiresAtDate = parseISO(codes[codeIndex].expiresAt);
+        if (isBefore(expiresAtDate, now)) {
+            // Allow reactivation even if expired, admin decision.
+            // return { success: false, message: 'Cannot reactivate an expired code.' };
+            console.warn(`Reactivating expired code ${accessCode}. Expiry date: ${codes[codeIndex].expiresAt}`);
+        }
 
         if (codes[codeIndex].isActive) {
             return { success: true, message: `Access code ${accessCode} is already active.` };

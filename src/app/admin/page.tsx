@@ -22,9 +22,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useToast } from '@/hooks/use-toast';
 import { ShieldAlert, CheckCircle, Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power } from 'lucide-react'; // Added Power
-// Remove Firebase imports
-// import { collection, query, getDocs, doc, updateDoc, orderBy, where, Timestamp, addDoc, serverTimestamp, getDoc } from 'firebase/firestore';
-// import { db } from '@/lib/firebase';
 import { formatDistanceToNow, format, isBefore, parseISO } from 'date-fns'; // Added parseISO
 import {
     getAccessCodesAction, // New action to get codes from file
@@ -61,7 +58,6 @@ export default function AdminPage() {
   const [loadingData, setLoadingData] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [generatedCode, setGeneratedCode] = useState<string | null>(null);
-  // Removed firebaseAvailable state
 
   const generateCodeForm = useForm<z.infer<typeof generateCodeSchema>>({
     resolver: zodResolver(generateCodeSchema),
@@ -78,6 +74,7 @@ export default function AdminPage() {
         // Use the new action to get codes from the file
         const result = await getAccessCodesAction();
         if (result.success) {
+            // Sorting is now handled in the server action
             setAccessCodes(result.codes);
         } else {
             console.error("Error fetching admin data:", result.message);
@@ -228,8 +225,6 @@ export default function AdminPage() {
              </Button>
        </div>
 
-        {/* Removed Firebase availability check card */}
-
         <Tabs defaultValue="codes" className="w-full">
             <TabsList className="grid w-full grid-cols-2 mb-6">
                 <TabsTrigger value="codes">Access Codes</TabsTrigger>
@@ -240,8 +235,8 @@ export default function AdminPage() {
             <TabsContent value="codes">
                  <Card className="w-full shadow-lg rounded-xl border border-border">
                      <CardHeader>
-                         <CardTitle>Access Codes</CardTitle>
-                         <CardDescription>View and manage generated access codes.</CardDescription>
+                         <CardTitle>Access Codes ({accessCodes.length})</CardTitle>
+                         <CardDescription>View and manage generated access codes. Newest codes are shown first.</CardDescription>
                      </CardHeader>
                      <CardContent>
                           {loadingData ? (
@@ -254,12 +249,12 @@ export default function AdminPage() {
                                  <TableRow>
                                      <TableHead>Code</TableHead>
                                      <TableHead>Status</TableHead>
+                                      <TableHead>Created</TableHead>
                                      <TableHead>Expires</TableHead>
                                      <TableHead>Authorized IP</TableHead>
                                      <TableHead>Last Used</TableHead>
                                      <TableHead>Notes</TableHead>
-                                     <TableHead>Created</TableHead>
-                                      <TableHead className="text-right">Actions</TableHead>
+                                     <TableHead className="text-right">Actions</TableHead>
                                  </TableRow>
                              </TableHeader>
                              <TableBody>
@@ -280,6 +275,9 @@ export default function AdminPage() {
                                                     {isActiveAndNotExpired ? 'Active' : (isExpired ? 'Expired' : 'Inactive')}
                                                  </Badge>
                                              </TableCell>
+                                              <TableCell className="whitespace-nowrap" title={formatTimestamp(code.createdAt)}>
+                                                {formatRelativeTimestamp(code.createdAt)}
+                                              </TableCell>
                                              <TableCell title={formatTimestamp(code.expiresAt)}>
                                                 {formatRelativeTimestamp(code.expiresAt)}
                                                 {isExpired && <span className="text-red-500 ml-1">(Expired)</span>}
@@ -289,9 +287,6 @@ export default function AdminPage() {
                                                 {formatRelativeTimestamp(code.lastAuthorizedAt)}
                                              </TableCell>
                                              <TableCell className="max-w-[150px] truncate" title={code.notes}>{code.notes || '-'}</TableCell>
-                                             <TableCell className="text-right whitespace-nowrap" title={formatTimestamp(code.createdAt)}>
-                                                {formatRelativeTimestamp(code.createdAt)}
-                                             </TableCell>
                                              <TableCell className="text-right">
                                                 {code.isActive && !isExpired && (
                                                      <Button
@@ -299,27 +294,27 @@ export default function AdminPage() {
                                                         size="sm"
                                                         onClick={() => handleDeactivateCode(code.id)}
                                                         disabled={!!processingId}
-                                                        className="text-red-600 hover:text-red-700 hover:bg-red-100/50"
+                                                        className="text-red-600 hover:text-red-700 hover:bg-red-100/50 dark:text-red-400 dark:hover:text-red-500 dark:hover:bg-red-900/50"
                                                         title="Deactivate Code"
                                                      >
                                                          <PowerOff className="h-4 w-4" />
                                                          <span className="sr-only">Deactivate</span>
                                                      </Button>
                                                 )}
-                                                 {(!code.isActive || isExpired) && !isExpired && ( // Show activate only if inactive but not expired
+                                                 {!code.isActive && ( // Show activate only if inactive
                                                      <Button
                                                          variant="ghost"
                                                          size="sm"
                                                          onClick={() => handleReactivateCode(code.id)}
                                                          disabled={!!processingId}
-                                                         className="text-green-600 hover:text-green-700 hover:bg-green-100/50"
+                                                         className="text-green-600 hover:text-green-700 hover:bg-green-100/50 dark:text-green-400 dark:hover:text-green-500 dark:hover:bg-green-900/50"
                                                          title="Reactivate Code"
                                                      >
                                                          <Power className="h-4 w-4" />
                                                          <span className="sr-only">Reactivate</span>
                                                      </Button>
                                                  )}
-                                                 {isExpired && (
+                                                 {isExpired && code.isActive && ( // Show expired badge only if it was previously active
                                                     <span className="text-xs text-muted-foreground italic pr-2">Expired</span>
                                                  )}
                                              </TableCell>
