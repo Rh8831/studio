@@ -4,7 +4,6 @@
 /node_modules
 /.pnp
 .pnp.js
-.yarn/install-state.gz
 
 # testing
 /coverage
@@ -28,7 +27,6 @@ pnpm-debug.log*
 
 # local env files
 .env*.local
-.env
 
 # vercel
 .vercel
@@ -37,13 +35,16 @@ pnpm-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# genkit state
-.genkit/
+# genkit
+.genkit/cache
+.genkit/log
+.genkit/trace
+*.trace.jsonl
 
-# Firebase Studio
-/.firebase/
-firebase-debug.log
-database-debug.log
-firestore-debug.log
-storage-debug.log
-ui-debug.log
+# firebase studio
+.firebase/
+firebase.json
+database.rules.json
+firestore.rules
+storage.rules
+*.jar
