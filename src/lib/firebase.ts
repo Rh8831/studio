@@ -1,18 +1,13 @@
 // Import the functions you need from the SDKs you need
-import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
-import { getStorage } from "firebase/storage";
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
+import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
+// import { getAuth } from "firebase/auth"; // Auth is no longer needed
+import { getFirestore, Firestore } from "firebase/firestore";
+import { getStorage, FirebaseStorage } from "firebase/storage";
 
 // Your web app's Firebase configuration
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
 // IMPORTANT: Ensure your .env.local file has the correct Firebase configuration values.
-// The 'auth/invalid-api-key' error often means NEXT_PUBLIC_FIREBASE_API_KEY is missing, incorrect,
-// or not properly authorized for your domain in the Firebase console.
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY, // Still needed for other services potentially
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
   storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
@@ -22,31 +17,30 @@ const firebaseConfig = {
 };
 
 // Initialize Firebase
-// Check if Firebase config is provided before initializing
-let app;
-let auth: ReturnType<typeof getAuth>;
-let db: ReturnType<typeof getFirestore>;
-let storage: ReturnType<typeof getStorage>;
+let app: FirebaseApp | undefined;
+// let auth: ReturnType<typeof getAuth>; // Removed auth
+let db: Firestore | undefined;
+let storage: FirebaseStorage | undefined;
 
-if (firebaseConfig.apiKey && firebaseConfig.projectId) {
-  app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-  auth = getAuth(app);
-  db = getFirestore(app);
-  storage = getStorage(app);
+if (firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.storageBucket) {
+  try {
+    app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+    // auth = getAuth(app); // Removed auth initialization
+    db = getFirestore(app);
+    storage = getStorage(app);
+     console.log("Firebase initialized successfully.");
+  } catch (error) {
+      console.error("Firebase initialization error:", error);
+       // Set to undefined if initialization fails
+       app = undefined;
+       db = undefined;
+       storage = undefined;
+  }
 } else {
-  console.error("Firebase configuration is missing. Please check your environment variables.");
-  // You might want to handle this case more gracefully depending on your app's needs
-  // For now, we'll create dummy variables to avoid crashing the app during build/SSR
-  // where auth might not be immediately needed. Client-side components attempting
-  // to use Firebase will still fail if config is missing.
+  console.error("Firebase configuration is missing or incomplete (API Key, Project ID, Storage Bucket required). Firebase services will not be available.");
   app = undefined;
-  // @ts-ignore - Assigning dummy value
-  auth = undefined;
-  // @ts-ignore - Assigning dummy value
   db = undefined;
-  // @ts-ignore - Assigning dummy value
   storage = undefined;
 }
 
-
-export { app, auth, db, storage };
+export { app, db, storage }; // Export db and storage

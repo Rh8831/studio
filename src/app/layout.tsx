@@ -4,7 +4,7 @@ import './globals.css';
 import { Toaster } from "@/components/ui/toaster";
 import { Navigation } from '@/components/navigation';
 import { ThemeProvider } from "@/components/theme-provider";
-import { AuthProvider } from '@/context/auth-context'; // Import AuthProvider
+// import { AuthProvider } from '@/context/auth-context'; // No longer needed
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -29,20 +29,19 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning> {/* suppressHydrationWarning for next-themes */}
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-        <AuthProvider> {/* Wrap with AuthProvider */}
-          <ThemeProvider
-            attribute="class"
-            defaultTheme="system"
-            enableSystem
-            disableTransitionOnChange
-          >
-            <Navigation /> {/* Add Navigation */}
-            <div className="pt-16"> {/* Add padding-top to avoid content overlap with fixed nav */}
-                {children}
-            </div>
-            <Toaster />
-          </ThemeProvider>
-        </AuthProvider>
+        {/* AuthProvider removed */}
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange
+        >
+          <Navigation /> {/* Add Navigation */}
+          <div className="pt-16"> {/* Add padding-top to avoid content overlap with fixed nav */}
+              {children}
+          </div>
+          <Toaster />
+        </ThemeProvider>
       </body>
     </html>
   );
