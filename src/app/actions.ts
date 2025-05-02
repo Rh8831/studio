@@ -1,7 +1,8 @@
+
 'use server';
 
 import { v4 as uuidv4 } from 'uuid';
-import { addMonths, isBefore, parseISO, isValid as isValidDate, differenceInMilliseconds } from 'date-fns';
+import { addMonths, isBefore, parseISO, isValid as isValidDate, differenceInMilliseconds, formatISO } from 'date-fns';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -45,6 +46,7 @@ interface CleanupResult {
 /**
  * Reads access codes from the JSON file.
  * Returns an empty array if the file doesn't exist or is invalid.
+ * Ensures date fields are valid ISO strings or null/empty.
  */
 async function readAccessCodes(): Promise<AccessCodeData[]> {
   try {
@@ -56,18 +58,53 @@ async function readAccessCodes(): Promise<AccessCodeData[]> {
         return []; // Return empty array if structure is wrong
     }
     // Ensure structure and defaults for backward compatibility
-    return codes.map(code => ({
-      id: code.id || `CD-${uuidv4().substring(0, 8).toUpperCase()}`, // Ensure ID exists and is unique
-      code: code.code || code.id || `CD-${uuidv4().substring(0, 8).toUpperCase()}`, // Ensure code exists
-      createdAt: code.createdAt && isValidDate(parseISO(code.createdAt)) ? parseISO(code.createdAt).toISOString() : new Date(0).toISOString(), // Fallback for safety
-      expiresAt: code.expiresAt && isValidDate(parseISO(code.expiresAt)) ? parseISO(code.expiresAt).toISOString() : (code.expiresAt === "" ? "" : new Date(0).toISOString()), // Allow empty string, otherwise default
-      isActive: typeof code.isActive === 'boolean' ? code.isActive : false,
-      validityMonths: typeof code.validityMonths === 'number' && code.validityMonths >= 0 ? code.validityMonths : 1, // Allow 0 for unlimited
-      maxAuthorizedIps: typeof code.maxAuthorizedIps === 'number' && code.maxAuthorizedIps > 0 ? code.maxAuthorizedIps : DEFAULT_MAX_IPS, // Default if missing/invalid
-      authorizedIps: Array.isArray(code.authorizedIps) ? code.authorizedIps : (code.authorizedIp ? [code.authorizedIp] : []), // Convert old field or default to empty array
-      lastAuthorizedAt: code.lastAuthorizedAt && isValidDate(parseISO(code.lastAuthorizedAt)) ? parseISO(code.lastAuthorizedAt).toISOString() : null,
-      notes: code.notes || '',
-    }));
+    return codes.map(code => {
+      let createdAtISO: string;
+      try {
+          const parsedCreatedAt = parseISO(code.createdAt);
+          createdAtISO = (isValidDate(parsedCreatedAt) && !isNaN(parsedCreatedAt.getTime())) ? parsedCreatedAt.toISOString() : new Date(0).toISOString(); // Default to epoch if invalid
+      } catch {
+          createdAtISO = new Date(0).toISOString(); // Default on parsing error
+      }
+
+      let expiresAtISO: string;
+      if (code.expiresAt === "" || code.expiresAt === null || code.expiresAt === undefined) {
+           expiresAtISO = ""; // Explicitly allow empty string for no expiry
+      } else {
+          try {
+              const parsedExpiresAt = parseISO(code.expiresAt);
+              expiresAtISO = (isValidDate(parsedExpiresAt) && !isNaN(parsedExpiresAt.getTime())) ? parsedExpiresAt.toISOString() : new Date(0).toISOString(); // Default to epoch if invalid
+          } catch {
+              expiresAtISO = new Date(0).toISOString(); // Default on parsing error
+          }
+      }
+
+       let lastAuthorizedAtISO: string | null;
+       if (code.lastAuthorizedAt === null || code.lastAuthorizedAt === undefined || code.lastAuthorizedAt === "") {
+            lastAuthorizedAtISO = null;
+       } else {
+           try {
+               const parsedLastAuth = parseISO(code.lastAuthorizedAt);
+               lastAuthorizedAtISO = (isValidDate(parsedLastAuth) && !isNaN(parsedLastAuth.getTime())) ? parsedLastAuth.toISOString() : null; // Default to null if invalid
+           } catch {
+                lastAuthorizedAtISO = null; // Default on parsing error
+           }
+       }
+
+
+       return {
+          id: code.id || `CD-${uuidv4().substring(0, 8).toUpperCase()}`, // Ensure ID exists and is unique
+          code: code.code || code.id || `CD-${uuidv4().substring(0, 8).toUpperCase()}`, // Ensure code exists
+          createdAt: createdAtISO,
+          expiresAt: expiresAtISO,
+          isActive: typeof code.isActive === 'boolean' ? code.isActive : false,
+          validityMonths: typeof code.validityMonths === 'number' && code.validityMonths >= 0 ? code.validityMonths : 1, // Allow 0 for unlimited
+          maxAuthorizedIps: typeof code.maxAuthorizedIps === 'number' && code.maxAuthorizedIps > 0 ? code.maxAuthorizedIps : DEFAULT_MAX_IPS, // Default if missing/invalid
+          authorizedIps: Array.isArray(code.authorizedIps) ? code.authorizedIps : (code.authorizedIp ? [code.authorizedIp] : []), // Convert old field or default to empty array
+          lastAuthorizedAt: lastAuthorizedAtISO,
+          notes: code.notes || '',
+       };
+    });
   } catch (error: any) {
     if (error.code === 'ENOENT') {
       // File doesn't exist, initialize with empty array
@@ -114,8 +151,13 @@ function generateAccessCode(): string {
  */
 function calculateExpiryDate(months: number): string {
     if (months <= 0) return ""; // No expiry
-    const expiryDate = addMonths(new Date(), months);
-    return expiryDate.toISOString();
+    try {
+        const expiryDate = addMonths(new Date(), months);
+        return formatISO(expiryDate); // Use formatISO for guaranteed ISO string
+    } catch (error) {
+        console.error("Error calculating expiry date:", error);
+        return new Date(0).toISOString(); // Fallback to epoch on error
+    }
 }
 
 
@@ -320,30 +362,35 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
        return { success: false, message: 'Access code is not active.' };
      }
 
-     // Check expiry date (only if expiresAt is set)
+     // Check expiry date (only if expiresAt is set and valid)
      if (codeData.expiresAt) {
          const now = new Date();
-         const expiresAtDate = parseISO(codeData.expiresAt);
-         if (!isValidDate(expiresAtDate) || isNaN(expiresAtDate.getTime()) || isBefore(expiresAtDate, now)) {
-            codes[codeIndex].isActive = false; // Deactivate the code
-            console.log(`Deactivating expired code ${accessCode} during authorization attempt.`);
-             // Also attempt to remove currently authorized IPs for this expired code
-             const ipsToDeleteOnExpiry = [...codeData.authorizedIps]; // Clone array
-             let ipsDeletedCount = 0;
-             for (const ip of ipsToDeleteOnExpiry) {
-                 const deleteResult = await deleteIpAction(ip);
-                 if (deleteResult.success) {
-                     ipsDeletedCount++;
-                 } else {
-                     console.warn(`Failed to delete IP ${ip} for expired code ${accessCode}: ${deleteResult.message}`);
+         try {
+             const expiresAtDate = parseISO(codeData.expiresAt);
+             if (isValidDate(expiresAtDate) && !isNaN(expiresAtDate.getTime()) && isBefore(expiresAtDate, now)) {
+                codes[codeIndex].isActive = false; // Deactivate the code
+                console.log(`Deactivating expired code ${accessCode} during authorization attempt.`);
+                 // Also attempt to remove currently authorized IPs for this expired code
+                 const ipsToDeleteOnExpiry = [...codeData.authorizedIps]; // Clone array
+                 let ipsDeletedCount = 0;
+                 for (const ip of ipsToDeleteOnExpiry) {
+                     const deleteResult = await deleteIpAction(ip);
+                     if (deleteResult.success) {
+                         ipsDeletedCount++;
+                     } else {
+                         console.warn(`Failed to delete IP ${ip} for expired code ${accessCode}: ${deleteResult.message}`);
+                     }
                  }
+                 codes[codeIndex].authorizedIps = []; // Clear local list regardless of API success
+                 console.log(`Cleared ${ipsDeletedCount} IPs from ControlD for expired code ${accessCode}.`);
+
+
+                await writeAccessCodes(codes); // Write changes
+                return { success: false, message: 'Access code has expired.' };
              }
-             codes[codeIndex].authorizedIps = []; // Clear local list regardless of API success
-             console.log(`Cleared ${ipsDeletedCount} IPs from ControlD for expired code ${accessCode}.`);
-
-
-            await writeAccessCodes(codes); // Write changes
-            return { success: false, message: 'Access code has expired.' };
+         } catch (parseError) {
+              console.error(`Error parsing expiresAt date '${codeData.expiresAt}' for code ${accessCode} during authorization. Skipping expiry check.`);
+              // Proceed as if not expired if parsing fails, but log the error
          }
      }
 
@@ -403,7 +450,13 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
      }
 
      // --- Update code data and write back to file ---
-     codes[codeIndex].lastAuthorizedAt = new Date().toISOString(); // Update timestamp
+     try {
+        codes[codeIndex].lastAuthorizedAt = formatISO(new Date()); // Use formatISO
+     } catch (dateError) {
+          console.error("Error formatting lastAuthorizedAt date:", dateError);
+          codes[codeIndex].lastAuthorizedAt = null; // Fallback to null on error
+     }
+
 
      const writeSuccess = await writeAccessCodes(codes);
      if (!writeSuccess) {
@@ -491,10 +544,12 @@ export async function getAccessCodesAction(): Promise<{ success: boolean; codes:
                 // Handle potentially invalid dates during sort
                 const dateA = parseISO(a.createdAt);
                 const dateB = parseISO(b.createdAt);
+                // Check for valid Date objects AND if they are not NaN
                 if (!isValidDate(dateA) || isNaN(dateA.getTime())) return 1; // Push invalid dates down
                 if (!isValidDate(dateB) || isNaN(dateB.getTime())) return -1;
                 return dateB.getTime() - dateA.getTime();
              } catch {
+                 console.error(`Error comparing dates during sort: ${a.createdAt} vs ${b.createdAt}`);
                  return 0; // Avoid crashing on unexpected format errors
              }
         });
@@ -532,12 +587,18 @@ export async function generateAccessCodeAction(validityMonths: number, maxAuthor
 
    const newCode = generateAccessCode();
    const expiresAt = calculateExpiryDate(validityMonths); // Handles 0 correctly
-   const createdAt = new Date().toISOString();
+   let createdAtISO: string;
+    try {
+        createdAtISO = formatISO(new Date());
+    } catch (error) {
+        console.error("Error formatting createdAt date:", error);
+        createdAtISO = new Date(0).toISOString(); // Fallback to epoch
+    }
 
    const newCodeData: AccessCodeData = {
      id: newCode,
      code: newCode,
-     createdAt: createdAt,
+     createdAt: createdAtISO,
      expiresAt: expiresAt,
      isActive: true,
      validityMonths: validityMonths, // Store the intended validity
@@ -643,11 +704,15 @@ export async function reactivateAccessCodeAction(accessCode: string): Promise<{ 
 
         // Optional: Check if expired before reactivating (only if expiresAt is set)
         if (codes[codeIndex].expiresAt) {
-            const now = new Date();
-            const expiresAtDate = parseISO(codes[codeIndex].expiresAt);
-            if (!isValidDate(expiresAtDate) || isNaN(expiresAtDate.getTime()) || isBefore(expiresAtDate, now)) {
-                console.warn(`Reactivating expired code ${accessCode}. Expiry date: ${codes[codeIndex].expiresAt}`);
-                // Admin might want to update expiry manually after reactivation
+            try {
+                const now = new Date();
+                const expiresAtDate = parseISO(codes[codeIndex].expiresAt);
+                 if (isValidDate(expiresAtDate) && !isNaN(expiresAtDate.getTime()) && isBefore(expiresAtDate, now)) {
+                    console.warn(`Reactivating expired code ${accessCode}. Expiry date: ${codes[codeIndex].expiresAt}`);
+                    // Admin might want to update expiry manually after reactivation
+                 }
+            } catch (parseError) {
+                 console.error(`Error parsing expiresAt date '${codes[codeIndex].expiresAt}' for code ${accessCode} during reactivation check. Skipping expiry check.`);
             }
         }
 
@@ -694,16 +759,23 @@ export async function updateAccessCodeAction(
     }
 
     // Validate updates
-    if (updates.expiresAt && updates.expiresAt !== "") { // Check only if not empty string
-        try {
-            const date = parseISO(updates.expiresAt);
-            if (!isValidDate(date) || isNaN(date.getTime())) {
-                return { success: false, message: 'Invalid expiry date format provided. Use YYYY-MM-DDTHH:mm:ss.sssZ or leave empty.' };
+    let validatedExpiresAt: string | undefined = undefined;
+    if (updates.expiresAt !== undefined) {
+        if (updates.expiresAt === "") {
+            validatedExpiresAt = ""; // Allow empty string
+        } else {
+            try {
+                const date = parseISO(updates.expiresAt);
+                if (!isValidDate(date) || isNaN(date.getTime())) {
+                    return { success: false, message: 'Invalid expiry date format provided. Use YYYY-MM-DDTHH:mm:ss.sssZ or leave empty.' };
+                }
+                validatedExpiresAt = date.toISOString(); // Store canonical ISO format
+            } catch {
+                 return { success: false, message: 'Invalid expiry date format provided.' };
             }
-        } catch {
-             return { success: false, message: 'Invalid expiry date format provided.' };
         }
     }
+
     if (updates.maxAuthorizedIps !== undefined && updates.maxAuthorizedIps <= 0) {
         return { success: false, message: 'Maximum authorized IPs must be at least 1.' };
     }
@@ -719,28 +791,34 @@ export async function updateAccessCodeAction(
         const codeToUpdate = codes[codeIndex];
         let changed = false;
 
-        // Handle expiry update (accepts ISO string or empty string)
-        if (updates.expiresAt !== undefined && codeToUpdate.expiresAt !== updates.expiresAt) {
-            codeToUpdate.expiresAt = updates.expiresAt; // Directly assign ISO string or empty string
+        // Handle expiry update using validated value
+        if (validatedExpiresAt !== undefined && codeToUpdate.expiresAt !== validatedExpiresAt) {
+            codeToUpdate.expiresAt = validatedExpiresAt; // Directly assign validated ISO string or empty string
 
             // Recalculate validityMonths based on new expiry and creation date (approximate)
             // Only if expiresAt is a valid date string
-            if (updates.expiresAt && updates.expiresAt !== "") {
-                const createdAtDate = parseISO(codeToUpdate.createdAt);
-                const expiresAtDate = parseISO(updates.expiresAt);
-                if (isValidDate(createdAtDate) && isValidDate(expiresAtDate)) {
-                    // Calculate difference in months more accurately
-                    const diffMillis = differenceInMilliseconds(expiresAtDate, createdAtDate);
-                    const months = Math.max(0, Math.round(diffMillis / (1000 * 60 * 60 * 24 * 30.4375))); // Avg days/month
-                    codeToUpdate.validityMonths = months;
-                } else {
-                     codeToUpdate.validityMonths = 0; // Or handle invalid date case appropriately
-                }
+            if (validatedExpiresAt && validatedExpiresAt !== "") {
+                 try {
+                     const createdAtDate = parseISO(codeToUpdate.createdAt);
+                     const expiresAtDate = parseISO(validatedExpiresAt);
+                     if (isValidDate(createdAtDate) && !isNaN(createdAtDate.getTime()) && isValidDate(expiresAtDate) && !isNaN(expiresAtDate.getTime())) {
+                         // Calculate difference in months more accurately
+                         const diffMillis = differenceInMilliseconds(expiresAtDate, createdAtDate);
+                         const months = Math.max(0, Math.round(diffMillis / (1000 * 60 * 60 * 24 * 30.4375))); // Avg days/month
+                         codeToUpdate.validityMonths = months;
+                     } else {
+                          codeToUpdate.validityMonths = 0; // Or handle invalid date case appropriately
+                          console.warn(`Could not recalculate validityMonths for ${codeId} due to invalid creation or expiry date.`);
+                     }
+                 } catch (dateError) {
+                     codeToUpdate.validityMonths = 0; // Fallback on error
+                     console.error(`Error recalculating validityMonths for ${codeId}:`, dateError);
+                 }
             } else {
                 // If expiresAt is cleared, set validityMonths to 0 (unlimited)
                 codeToUpdate.validityMonths = 0;
             }
-            console.log(`Updated expiry for ${codeId} to ${updates.expiresAt || 'unlimited'}. Approx validity set to ${codeToUpdate.validityMonths} months.`);
+            console.log(`Updated expiry for ${codeId} to ${validatedExpiresAt || 'unlimited'}. Approx validity set to ${codeToUpdate.validityMonths} months.`);
             changed = true;
         }
 
@@ -781,8 +859,14 @@ export async function updateAccessCodeAction(
 
         // Mark last modification time if significant fields changed
         // (Expiry or Max IPs are considered significant modifications)
-        if (updates.expiresAt !== undefined || updates.maxAuthorizedIps !== undefined) {
-            codeToUpdate.lastAuthorizedAt = new Date().toISOString();
+        if (validatedExpiresAt !== undefined || updates.maxAuthorizedIps !== undefined) {
+            try {
+                codeToUpdate.lastAuthorizedAt = formatISO(new Date());
+            } catch (dateError) {
+                 console.error("Error formatting lastAuthorizedAt date during update:", dateError);
+                 codeToUpdate.lastAuthorizedAt = null; // Fallback
+            }
+
         }
 
 
@@ -847,7 +931,13 @@ export async function removeAuthorizedIpAction(codeId: string, ipToRemove: strin
 
         // --- Remove IP from local data ---
         codeData.authorizedIps.splice(ipIndex, 1);
-        codeData.lastAuthorizedAt = new Date().toISOString(); // Update timestamp
+        try {
+             codeData.lastAuthorizedAt = formatISO(new Date()); // Update timestamp
+        } catch (dateError) {
+             console.error("Error formatting lastAuthorizedAt date during IP removal:", dateError);
+             codeData.lastAuthorizedAt = null; // Fallback
+        }
+
 
         const writeSuccess = await writeAccessCodes(codes);
         if (!writeSuccess) {

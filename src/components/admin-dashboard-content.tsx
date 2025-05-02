@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { AccessCodeData } from '@/app/actions'; // Import the interface
@@ -44,7 +45,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useToast } from '@/hooks/use-toast';
 import { CheckCircle, Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power, Pencil, Trash2, X, AlertTriangle } from 'lucide-react';
-import { formatDistanceToNow, format, isBefore, parseISO, isValid as isValidDate } from 'date-fns';
+import { formatDistanceToNow, format, isBefore, parseISO, isValid as isValidDate, differenceInMilliseconds, formatISO } from 'date-fns';
 import {
     getAccessCodesAction,
     generateAccessCodeAction,
@@ -66,14 +67,14 @@ const generateCodeSchema = z.object({
 // Schema for editing codes
 const editCodeSchema = z.object({
   expiresAt: z.string().refine(val => {
+      if (val === '') return true; // Allow empty string for no expiry
       try {
-          // Allow empty string or valid ISO date
-          if (val === '') return true;
           const date = parseISO(val);
           // Check if parsing resulted in a valid date object and if the original string was parsable
+          // Also ensure it's not NaN which can happen for some invalid inputs
           return isValidDate(date) && !isNaN(date.getTime());
       } catch {
-          return false;
+          return false; // Catch parsing errors
       }
   }, { message: "Invalid date format. Use YYYY-MM-DDTHH:mm:ss.sssZ or leave empty for unlimited" }),
   maxAuthorizedIps: z.coerce.number().min(1, { message: 'Max IPs must be at least 1.' }),
@@ -184,8 +185,8 @@ export default function AdminDashboardContent() {
     const handleOpenEditModal = (code: AccessCodeData) => {
         setEditingCode(code);
         editCodeForm.reset({
-            // Format the date string for the input field, ensure it's in ISO format or empty
-            expiresAt: code.expiresAt ? formatExpiryForInput(code.expiresAt) : '',
+            // Format the date string for the input field, handle potential invalid dates
+            expiresAt: formatExpiryForInput(code.expiresAt),
             maxAuthorizedIps: code.maxAuthorizedIps,
             notes: code.notes || '',
         });
@@ -199,10 +200,25 @@ export default function AdminDashboardContent() {
 
         const updates: { expiresAt?: string; maxAuthorizedIps?: number; notes?: string } = {};
 
-        const newExpiresAt = values.expiresAt === '' ? '' : (isValidDate(parseISO(values.expiresAt)) ? parseISO(values.expiresAt).toISOString() : undefined);
+        let newExpiresAt: string | undefined = undefined;
+         try {
+             newExpiresAt = values.expiresAt === '' ? '' : (isValidDate(parseISO(values.expiresAt)) ? parseISO(values.expiresAt).toISOString() : undefined);
+             // Additional check for safety, if parsing failed but refine passed (unlikely but possible), treat as undefined
+             if (values.expiresAt !== '' && newExpiresAt === undefined) {
+                 throw new Error("Parsed expiresAt is undefined despite passing validation.");
+             }
+         } catch (e) {
+             console.error("Error processing expiresAt during update submission:", e);
+             toast({ title: 'Internal Error', description: 'Could not process the expiry date provided.', variant: 'destructive'});
+             setProcessingId(null);
+             setEditingCode(null);
+             return; // Stop the update if the date is fundamentally unprocessable
+         }
+
+
         const originalExpiresAt = editingCode.expiresAt;
 
-        // Check if expiry date changed
+        // Check if expiry date changed (comparing validated/parsed value)
         if (newExpiresAt !== undefined && newExpiresAt !== originalExpiresAt) {
             updates.expiresAt = newExpiresAt;
         }
@@ -248,10 +264,10 @@ export default function AdminDashboardContent() {
         setProcessingIp(null);
      };
 
-     const handleDeleteCode = async () => {
+     // Updated to use the state `deletingCode` which is set by the AlertDialog trigger
+     const handleDeleteCodeConfirmation = async () => {
         if (!deletingCode) return;
         setProcessingId(deletingCode.id); // Indicate processing for this specific code
-        setDeletingCode(null); // Close confirmation dialog
 
         const result = await deleteAccessCodeAction(deletingCode.id);
 
@@ -262,6 +278,7 @@ export default function AdminDashboardContent() {
             toast({ title: 'Error', description: result.message, variant: 'destructive' });
         }
 
+        setDeletingCode(null); // Close confirmation dialog after completion/error
         setProcessingId(null); // Clear processing state
      };
 
@@ -272,15 +289,19 @@ export default function AdminDashboardContent() {
           .catch(err => toast({ title: 'Error', description: 'Failed to copy.', variant: 'destructive' }));
       };
 
-   // Formatting functions (ensure they handle ISO strings and potential errors)
+   // Formatting functions with robust error handling
    const formatTimestamp = (isoString: string | null): string => {
        if (!isoString) return '-';
        try {
            const date = parseISO(isoString);
-           if (!isValidDate(date) || isNaN(date.getTime())) return 'Invalid Date';
+           if (!isValidDate(date) || isNaN(date.getTime())) {
+                console.warn(`Invalid date string encountered in formatTimestamp: ${isoString}`);
+                return 'Invalid Date';
+           }
            return format(date, 'PPpp'); // e.g., Jun 20, 2024, 2:30:00 PM
-       } catch {
-           return 'Invalid Date Format';
+       } catch (error) {
+            console.error(`Error formatting timestamp '${isoString}':`, error);
+           return 'Format Error';
        }
    };
 
@@ -288,26 +309,37 @@ export default function AdminDashboardContent() {
         if (!isoString) return '-';
         try {
              const date = parseISO(isoString);
-             if (!isValidDate(date) || isNaN(date.getTime())) return 'Invalid Date';
+              if (!isValidDate(date) || isNaN(date.getTime())) {
+                 console.warn(`Invalid date string encountered in formatRelativeTimestamp: ${isoString}`);
+                 return 'Invalid Date';
+              }
             // Add a check for very old dates to avoid awkward formatting like "over 54 years ago"
             if (differenceInMilliseconds(new Date(), date) > 50 * 365 * 24 * 60 * 60 * 1000) { // Approx 50 years
                  return format(date, 'PP'); // e.g., Jun 20, 1970
             }
             return formatDistanceToNow(date, { addSuffix: true });
-        } catch {
-            return 'Invalid Date Format';
+        } catch (error) {
+             console.error(`Error formatting relative timestamp '${isoString}':`, error);
+             return 'Format Error';
         }
    };
 
     // Function to format expiry date for input field (YYYY-MM-DDTHH:mm:ss.sssZ)
-    const formatExpiryForInput = (isoString: string): string => {
-        if (!isoString) return ''; // Return empty if no expiry
+    // Now includes error handling
+    const formatExpiryForInput = (isoString: string | null | undefined): string => {
+        if (!isoString) return ''; // Return empty if no expiry or null/undefined
         try {
             const date = parseISO(isoString);
-            if (!isValidDate(date) || isNaN(date.getTime())) return ''; // Return empty for invalid input
-             return date.toISOString().substring(0, 19) + 'Z'; // Ensure consistent ISO format (remove potential extra decimals)
-        } catch {
-            return '';
+             if (!isValidDate(date) || isNaN(date.getTime())) {
+                 console.warn(`Invalid date string encountered in formatExpiryForInput: ${isoString}`);
+                 return ''; // Return empty for invalid input date strings
+             }
+             // Use formatISO to get a reliable ISO string, then slice if needed
+             // formatISO handles timezone correctly
+             return formatISO(date).substring(0, 19) + 'Z';
+        } catch (error) {
+             console.error(`Error formatting expiry for input '${isoString}':`, error);
+             return ''; // Return empty on parsing errors
         }
     };
 
@@ -358,8 +390,20 @@ export default function AdminDashboardContent() {
                              </TableHeader>
                              <TableBody>
                                  {accessCodes.map((code) => {
-                                     const expiresAtDate = code.expiresAt ? parseISO(code.expiresAt) : null;
-                                     const isExpired = expiresAtDate && isValidDate(expiresAtDate) && !isNaN(expiresAtDate.getTime()) && isBefore(expiresAtDate, new Date());
+                                     let isExpired = false;
+                                     if(code.expiresAt) {
+                                         try {
+                                             const expiresAtDate = parseISO(code.expiresAt);
+                                             if (isValidDate(expiresAtDate) && !isNaN(expiresAtDate.getTime())) {
+                                                 isExpired = isBefore(expiresAtDate, new Date());
+                                             } else {
+                                                  console.warn(`Invalid expiresAt date '${code.expiresAt}' for code ${code.code} in table render.`);
+                                             }
+                                         } catch (e) {
+                                              console.error(`Error parsing expiresAt date '${code.expiresAt}' for code ${code.code} in table render:`, e);
+                                         }
+                                     }
+
                                      const isActiveAndNotExpired = code.isActive && !isExpired;
                                      const isProcessingThisCode = processingId === code.id;
 
@@ -453,7 +497,7 @@ export default function AdminDashboardContent() {
                                                      </Button>
                                                  )}
 
-                                                  {/* Delete Button */}
+                                                  {/* Delete Button Trigger */}
                                                   <AlertDialog>
                                                       <AlertDialogTrigger asChild>
                                                           <Button
@@ -462,30 +506,13 @@ export default function AdminDashboardContent() {
                                                             className="h-6 w-6 text-destructive hover:text-destructive/80 hover:bg-destructive/10"
                                                             disabled={isProcessingThisCode || !!processingId || !!processingIp}
                                                             title="Delete Code"
+                                                            onClick={() => setDeletingCode(code)} // Set code to delete when trigger is clicked
                                                            >
                                                               <Trash2 className="h-4 w-4" />
                                                               <span className="sr-only">Delete</span>
                                                           </Button>
                                                       </AlertDialogTrigger>
-                                                      <AlertDialogContent>
-                                                          <AlertDialogHeader>
-                                                              <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                                                              <AlertDialogDescription>
-                                                                This action cannot be undone. This will permanently delete the access code
-                                                                <span className="font-bold mx-1">{code.code}</span>
-                                                                and attempt to remove its associated authorized IPs ({code.authorizedIps.length}) from ControlD.
-                                                              </AlertDialogDescription>
-                                                          </AlertDialogHeader>
-                                                          <AlertDialogFooter>
-                                                              <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                              <AlertDialogAction
-                                                                 className="bg-destructive hover:bg-destructive/90"
-                                                                 onClick={() => setDeletingCode(code)} // Set the code to be deleted, confirmation handled by AlertDialogAction implicitly closing
-                                                              >
-                                                                 Delete Code
-                                                              </AlertDialogAction>
-                                                          </AlertDialogFooter>
-                                                      </AlertDialogContent>
+                                                      {/* Delete Confirmation Dialog Content - moved outside the row loop */}
                                                   </AlertDialog>
 
 
@@ -601,7 +628,10 @@ export default function AdminDashboardContent() {
         </Tabs>
 
          {/* Edit Code Modal */}
-         <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
+         <Dialog open={isEditModalOpen} onOpenChange={(isOpen) => {
+             setIsEditModalOpen(isOpen);
+             if (!isOpen) setEditingCode(null); // Clear editing state when closing
+         }}>
             <DialogContent className="sm:max-w-[425px]">
                  <DialogHeader>
                     <DialogTitle>Edit Access Code: {editingCode?.code}</DialogTitle>
@@ -686,7 +716,7 @@ export default function AdminDashboardContent() {
              </DialogContent>
          </Dialog>
 
-         {/* Delete Code Confirmation Dialog */}
+         {/* Delete Code Confirmation Dialog (ensure only one instance exists) */}
          <AlertDialog open={!!deletingCode} onOpenChange={() => setDeletingCode(null)}>
             <AlertDialogContent>
                 <AlertDialogHeader>
@@ -701,10 +731,10 @@ export default function AdminDashboardContent() {
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel onClick={() => setDeletingCode(null)}>Cancel</AlertDialogCancel>
+                    <AlertDialogCancel onClick={() => setDeletingCode(null)} disabled={processingId === deletingCode?.id}>Cancel</AlertDialogCancel>
                     <AlertDialogAction
                         className="bg-destructive hover:bg-destructive/90"
-                        onClick={handleDeleteCode} // Call the delete handler
+                        onClick={handleDeleteCodeConfirmation} // Call the delete handler
                         disabled={processingId === deletingCode?.id}
                     >
                         {processingId === deletingCode?.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}
