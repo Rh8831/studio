@@ -32,10 +32,11 @@ export interface AccessCodeData { // Exporting for use in admin component
     notes?: string;
 }
 
+// Updated structure for cleanup result
 interface CleanupResult {
     success: boolean;
     message: string;
-    codesCleaned: number;
+    codesDeleted: number; // Renamed from codesCleaned
     ipsDeleted: number;
     ipsFailedToDelete: number;
 }
@@ -73,11 +74,13 @@ async function readAccessCodes(): Promise<AccessCodeData[]> {
       } else {
           try {
               const parsedExpiresAt = parseISO(code.expiresAt);
+              // Ensure it's a valid date and not NaN before converting back to ISO string
               expiresAtISO = (isValidDate(parsedExpiresAt) && !isNaN(parsedExpiresAt.getTime())) ? parsedExpiresAt.toISOString() : new Date(0).toISOString(); // Default to epoch if invalid
           } catch {
               expiresAtISO = new Date(0).toISOString(); // Default on parsing error
           }
       }
+
 
        let lastAuthorizedAtISO: string | null;
        if (code.lastAuthorizedAt === null || code.lastAuthorizedAt === undefined || code.lastAuthorizedAt === "") {
@@ -85,6 +88,7 @@ async function readAccessCodes(): Promise<AccessCodeData[]> {
        } else {
            try {
                const parsedLastAuth = parseISO(code.lastAuthorizedAt);
+                // Ensure it's a valid date and not NaN before converting back to ISO string
                lastAuthorizedAtISO = (isValidDate(parsedLastAuth) && !isNaN(parsedLastAuth.getTime())) ? parsedLastAuth.toISOString() : null; // Default to null if invalid
            } catch {
                 lastAuthorizedAtISO = null; // Default on parsing error
@@ -368,25 +372,10 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
          try {
              const expiresAtDate = parseISO(codeData.expiresAt);
              if (isValidDate(expiresAtDate) && !isNaN(expiresAtDate.getTime()) && isBefore(expiresAtDate, now)) {
-                codes[codeIndex].isActive = false; // Deactivate the code
-                console.log(`Deactivating expired code ${accessCode} during authorization attempt.`);
-                 // Also attempt to remove currently authorized IPs for this expired code
-                 const ipsToDeleteOnExpiry = [...codeData.authorizedIps]; // Clone array
-                 let ipsDeletedCount = 0;
-                 for (const ip of ipsToDeleteOnExpiry) {
-                     const deleteResult = await deleteIpAction(ip);
-                     if (deleteResult.success) {
-                         ipsDeletedCount++;
-                     } else {
-                         console.warn(`Failed to delete IP ${ip} for expired code ${accessCode}: ${deleteResult.message}`);
-                     }
-                 }
-                 codes[codeIndex].authorizedIps = []; // Clear local list regardless of API success
-                 console.log(`Cleared ${ipsDeletedCount} IPs from ControlD for expired code ${accessCode}.`);
-
-
-                await writeAccessCodes(codes); // Write changes
-                return { success: false, message: 'کد دسترسی منقضی شده است.' }; // Persian
+                 // Code is expired, delete it instead of just deactivating
+                 console.log(`Code ${accessCode} expired. Deleting code and associated IPs.`);
+                 await deleteAccessCodeAction(codeData.id); // Use the existing delete action
+                 return { success: false, message: 'کد دسترسی منقضی شده و حذف شده است.' }; // Persian
              }
          } catch (parseError) {
               console.error(`Error parsing expiresAt date '${codeData.expiresAt}' for code ${accessCode} during authorization. Skipping expiry check.`);
@@ -517,7 +506,7 @@ export async function verifyAdminCredentials(username?: string, password?: strin
 
 /**
  * Server action for Admins to get all access codes.
- * Reads codes from the JSON file.
+ * Reads codes from the JSON file. Runs cleanup for expired codes.
  */
 export async function getAccessCodesAction(): Promise<{ success: boolean; codes: AccessCodeData[]; message?: string }> {
     try {
@@ -529,11 +518,12 @@ export async function getAccessCodesAction(): Promise<{ success: boolean; codes:
         if (!cleanup.success) {
              console.warn(`Cleanup of expired codes failed or partially failed: ${cleanup.message}`);
              // Still proceed with returning potentially stale data, but log the issue.
-             // Re-read codes if cleanup might have modified them (though currently cleanup modifies passed array)
-             // codes = await readAccessCodes(); // Uncomment if cleanup returns new array instead of modifying
-        } else if (cleanup.codesCleaned > 0 || cleanup.ipsDeleted > 0) {
+             // Re-read codes if cleanup might have modified them
+             codes = await readAccessCodes(); // Re-read after cleanup might have altered the list
+        } else if (cleanup.codesDeleted > 0 || cleanup.ipsDeleted > 0) {
              console.log(`Cleanup Result: ${cleanup.message}`);
-             // Since cleanup modifies the array in place, the current `codes` array is updated.
+             // The `codes` array passed to cleanup might be stale if codes were deleted. Re-read.
+             codes = await readAccessCodes();
         }
         // --- End Cleanup ---
 
@@ -1046,7 +1036,9 @@ export async function deleteAccessCodeAction(codeId: string): Promise<{ success:
         const codeIndex = codes.findIndex(c => c.id === codeId);
 
         if (codeIndex === -1) {
-            return { success: false, message: 'Access code not found.' };
+            // If the code is already gone (e.g., deleted by cleanup), treat as success.
+            console.log(`Attempted to delete code ${codeId}, but it was not found. Assuming already deleted.`);
+            return { success: true, message: 'Access code not found (already deleted).' };
         }
 
         const codeToDelete = codes[codeIndex];
@@ -1102,79 +1094,86 @@ export async function deleteAccessCodeAction(codeId: string): Promise<{ success:
 
 /**
  * Server action (intended for internal use or scheduled task) to clean up expired codes.
- * It deactivates expired codes and attempts to delete their authorized IPs from ControlD.
- * Modifies the passed codes array in place and writes changes to the file.
+ * Finds expired codes, attempts to delete their authorized IPs from ControlD, and then deletes the code itself.
  *
- * @param currentCodes The array of access codes (will be modified).
- * @returns A promise resolving to a CleanupResult object.
+ * @param currentCodes The current array of access codes read from the file.
+ * @returns A promise resolving to a CleanupResult object. The original array is NOT modified. A new array reflecting deletions should be read afterwards if needed.
  */
 export async function cleanupExpiredCodesAction(currentCodes: AccessCodeData[]): Promise<CleanupResult> {
     const now = new Date();
-    let codesCleaned = 0;
-    let ipsDeleted = 0;
-    let ipsFailedToDelete = 0;
-    let needsWrite = false;
+    let codesDeletedCount = 0;
+    let totalIpsAttempted = 0;
+    let totalIpsDeleted = 0;
+    let totalIpsFailed = 0;
+    let anyWriteFailed = false;
+
+    const codesToDeleteIds: string[] = [];
 
     console.log("Running cleanup for expired access codes...");
 
+    // Identify expired codes
     for (const code of currentCodes) {
-        // Only check active codes with an expiry date
-        if (code.isActive && code.expiresAt) {
+        // Only check codes with an expiry date
+        if (code.expiresAt) {
             try {
                 const expiresAtDate = parseISO(code.expiresAt);
                 if (isValidDate(expiresAtDate) && !isNaN(expiresAtDate.getTime()) && isBefore(expiresAtDate, now)) {
-                    console.log(`Code ${code.code} has expired (${code.expiresAt}). Deactivating and cleaning IPs.`);
-                    code.isActive = false; // Deactivate
-                    codesCleaned++;
-                    needsWrite = true;
-
-                    const ipsToExpire = [...code.authorizedIps]; // Clone
-                    if (ipsToExpire.length > 0) {
-                        console.log(`Attempting to delete ${ipsToExpire.length} IPs for expired code ${code.code}.`);
-                        for (const ip of ipsToExpire) {
-                            const deleteResult = await deleteIpAction(ip);
-                            if (deleteResult.success) {
-                                ipsDeleted++;
-                                console.log(`Successfully deleted IP ${ip} for expired code ${code.code}.`);
-                            } else {
-                                ipsFailedToDelete++;
-                                console.warn(`Failed to delete IP ${ip} for expired code ${code.code}: ${deleteResult.message}`);
-                            }
-                        }
-                        code.authorizedIps = []; // Clear local list after attempting deletion
-                    }
+                    console.log(`Code ${code.code} has expired (${code.expiresAt}). Marking for deletion.`);
+                    codesToDeleteIds.push(code.id);
                 }
             } catch (parseError) {
                  console.error(`Error parsing expiry date for code ${code.code}: ${code.expiresAt}`, parseError);
-                 // Optionally deactivate codes with invalid expiry dates?
-                 // code.isActive = false; needsWrite = true;
+                 // Optionally delete codes with invalid expiry dates?
+                 // codesToDeleteIds.push(code.id);
             }
         }
     }
 
-    if (needsWrite) {
-        const writeSuccess = await writeAccessCodes(currentCodes);
-        if (!writeSuccess) {
-             console.error("CRITICAL: Failed to write updated code data after cleaning expired codes.");
-             return {
-                 success: false,
-                 message: `Cleaned ${codesCleaned} codes, attempted to delete ${ipsDeleted + ipsFailedToDelete} IPs (${ipsFailedToDelete} failed), BUT FAILED TO SAVE changes. Data file might be inconsistent.`,
-                 codesCleaned,
-                 ipsDeleted,
-                 ipsFailedToDelete
-             };
+    // Delete the identified codes
+    if (codesToDeleteIds.length > 0) {
+        console.log(`Found ${codesToDeleteIds.length} expired codes to delete.`);
+        for (const codeId of codesToDeleteIds) {
+            const deleteResult = await deleteAccessCodeAction(codeId);
+            if (deleteResult.success) {
+                 codesDeletedCount++;
+                 // Extract IP counts from the delete message (this is brittle, relies on message format)
+                 const ipMatch = deleteResult.message.match(/Removed (\d+)\/(\d+) associated IPs.*?(?: \((\d+) failed\))?/);
+                 if (ipMatch) {
+                     const deleted = parseInt(ipMatch[1], 10);
+                     const attempted = parseInt(ipMatch[2], 10);
+                     const failed = parseInt(ipMatch[3] || '0', 10);
+                     totalIpsAttempted += attempted;
+                     totalIpsDeleted += deleted;
+                     totalIpsFailed += failed;
+                 }
+                 console.log(`Successfully deleted expired code ${codeId}.`);
+            } else {
+                 console.error(`Failed to delete expired code ${codeId}: ${deleteResult.message}`);
+                 // If deleting the code failed, it implies writing to the file failed.
+                 anyWriteFailed = true;
+                 // We might not know how many IPs failed in this case, so don't update counts based on message.
+            }
         }
-         console.log(`Expired code cleanup complete. Deactivated ${codesCleaned} codes. Successfully deleted ${ipsDeleted} IPs. Failed to delete ${ipsFailedToDelete} IPs.`);
+         console.log(`Expired code cleanup attempt complete. Deleted ${codesDeletedCount} codes. Attempted to delete ${totalIpsAttempted} IPs: ${totalIpsDeleted} succeeded, ${totalIpsFailed} failed.`);
     } else {
          console.log("No expired codes found needing cleanup.");
     }
 
+    let finalMessage = `Cleaned up ${codesDeletedCount} expired codes. Deleted ${totalIpsDeleted} IPs, ${totalIpsFailed} failed.`;
+    if (anyWriteFailed) {
+        finalMessage += " WARNING: One or more file write operations failed during cleanup. Data file might be inconsistent.";
+         console.error("CRITICAL: Failed to write updated code data during expired code cleanup.");
+    }
+
     return {
-        success: true,
-        message: `Cleaned up ${codesCleaned} expired codes. Deleted ${ipsDeleted} IPs, ${ipsFailedToDelete} failed.`,
-        codesCleaned,
-        ipsDeleted,
-        ipsFailedToDelete
+        success: !anyWriteFailed, // Overall success depends on file writes
+        message: finalMessage,
+        codesDeleted: codesDeletedCount,
+        ipsDeleted: totalIpsDeleted,
+        ipsFailedToDelete: totalIpsFailed,
     };
 }
 
+
+
+    
