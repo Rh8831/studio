@@ -5,19 +5,23 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { CheckCircle, ShieldCheck, Zap, Globe, MonitorSmartphone, ArrowRight, KeyRound } from 'lucide-react';
 import Image from 'next/image';
-// import { IpAuthorizationForm } from '@/components/ip-authorization-form'; // Not needed here anymore
 import { useEffect, useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label'; // Import Label
 import { useToast } from '@/hooks/use-toast';
 import { authorizeIpWithCodeAction } from '@/app/actions'; // Import the new action
 import { useTransition } from 'react';
 import { Loader2, Wifi, XCircle } from 'lucide-react';
 
 
+// Basic IP validation regex (simplified)
+const IP_REGEX = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
+
 export default function Home() {
     const [detectedIp, setDetectedIp] = useState<string | null>(null);
     const [ipLoading, setIpLoading] = useState(true);
+    const [manualIp, setManualIp] = useState<string>(''); // State for manual IP input
     const [accessCode, setAccessCode] = useState('');
     const [isAuthorizing, startAuthorizeTransition] = useTransition();
     const [dnsServers, setDnsServers] = useState<string[] | null>(null);
@@ -41,8 +45,8 @@ export default function Home() {
             console.error("Failed to fetch IP address:", error);
             toast({
                 title: 'IP Detection Failed',
-                description: 'Could not automatically detect your IP address. Please enter it manually if needed.',
-                variant: 'destructive',
+                description: 'Could not automatically detect your IP address. Please enter it manually.',
+                variant: 'warning', // Use warning variant
                 duration: 5000,
             });
             // Leave detectedIp as null, user needs to input manually
@@ -58,36 +62,46 @@ export default function Home() {
         setDnsServers(null);
         setAuthorizationError(null);
 
+        const ipToAuthorize = manualIp.trim() || detectedIp; // Prioritize manual IP
+
         if (!accessCode) {
             toast({ title: 'Error', description: 'Please enter your access code.', variant: 'destructive' });
             return;
         }
-        if (!detectedIp) {
-            toast({ title: 'Error', description: 'Could not detect IP address. Authorization requires an IP.', variant: 'destructive' });
-            // Ideally, allow manual IP input if detection fails persistently
+        if (!ipToAuthorize) {
+            toast({ title: 'Error', description: 'IP address is required. Either enter it manually or allow detection.', variant: 'destructive' });
+            return;
+        }
+        // Basic validation for manual IP
+        if (manualIp.trim() && !IP_REGEX.test(manualIp.trim())) {
+            toast({ title: 'Invalid IP', description: 'Please enter a valid IPv4 address format.', variant: 'destructive'});
             return;
         }
 
+
         startAuthorizeTransition(async () => {
-            const result = await authorizeIpWithCodeAction(accessCode, detectedIp);
+            const result = await authorizeIpWithCodeAction(accessCode, ipToAuthorize);
 
             if (result.success) {
                 setDnsServers(result.dnsServers || ['76.76.2.113', '76.76.10.113']); // Fallback just in case
                 toast({
-                title: 'Success!',
-                description: result.message || 'IP address authorized successfully.',
-                variant: 'default',
+                    title: 'Success!',
+                    description: result.message || `IP address ${ipToAuthorize} authorized successfully.`,
+                    variant: 'default',
                 });
             } else {
                 setAuthorizationError(result.message || 'Failed to authorize IP address.');
                 toast({
-                title: 'Authorization Failed',
-                description: result.message || 'Failed to authorize IP address.',
-                variant: 'destructive',
+                    title: 'Authorization Failed',
+                    description: result.message || `Failed to authorize IP address ${ipToAuthorize}.`,
+                    variant: 'destructive',
                 });
             }
         });
     };
+
+    // Determine the IP being used for the button label
+    const ipForButton = manualIp.trim() || detectedIp;
 
 
   return (
@@ -140,7 +154,7 @@ export default function Home() {
                 <KeyRound className="h-12 w-12 text-accent" />
                 <h2 className="text-3xl font-bold tracking-tighter sm:text-4xl text-foreground">Activate Your Service</h2>
                 <p className="max-w-[600px] text-muted-foreground md:text-xl/relaxed">
-                Enter your access code below to authorize your current IP address ({ipLoading ? 'detecting...' : detectedIp || 'Detection failed'}) with ControlD.
+                    Enter your access code and the IP address you wish to authorize. Your current IP is {ipLoading ? 'detecting...' : (detectedIp ? `detected as ${detectedIp}` : 'not detected')}.
                 </p>
             </div>
 
@@ -148,9 +162,9 @@ export default function Home() {
                 <CardContent className="pt-6">
                      <div className="space-y-4">
                         <div className="space-y-2">
-                            <label htmlFor="accessCode" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                            <Label htmlFor="accessCode">
                                 Access Code
-                            </label>
+                            </Label>
                              <Input
                                 id="accessCode"
                                 type="text"
@@ -162,26 +176,44 @@ export default function Home() {
                              />
                         </div>
 
-                         <Button onClick={handleAuthorizeWithCode} className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isAuthorizing || ipLoading || !detectedIp}>
+                         <div className="space-y-2">
+                             <Label htmlFor="manualIp">
+                                 IP Address to Authorize (Optional)
+                             </Label>
+                             <Input
+                                 id="manualIp"
+                                 type="text"
+                                 placeholder={detectedIp ? `Detected: ${detectedIp}` : 'Enter IP address'}
+                                 value={manualIp}
+                                 onChange={(e) => setManualIp(e.target.value)}
+                                 className="text-foreground placeholder:text-muted-foreground font-mono"
+                                 disabled={isAuthorizing}
+                             />
+                             <p className="text-xs text-muted-foreground">
+                                 Leave blank to use your detected IP ({ipLoading ? '...' : detectedIp || 'None'}).
+                             </p>
+                         </div>
+
+                         <Button onClick={handleAuthorizeWithCode} className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isAuthorizing || ipLoading || !ipForButton}>
                              {isAuthorizing ? (
                              <>
                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                                  Authorizing...
                              </>
-                             ) : ipLoading ? (
+                             ) : ipLoading && !manualIp.trim() ? ( // Show loading only if no manual IP is entered
                              <>
                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                                  Detecting IP...
                              </>
-                             ) : !detectedIp ? (
+                             ) : !ipForButton ? (
                               <>
                                 <XCircle className="mr-2 h-4 w-4" />
-                                IP Detection Failed
+                                Enter or Detect IP
                               </>
                              ) : (
                              <>
                                  <Wifi className="mr-2 h-4 w-4" />
-                                 Authorize Current IP ({detectedIp})
+                                 Authorize IP {ipForButton}
                              </>
                              )}
                          </Button>
@@ -202,7 +234,7 @@ export default function Home() {
                         <CheckCircle className="h-4 w-4 text-accent" />
                         <AlertTitle className="text-accent font-semibold">Authorization Successful!</AlertTitle>
                         <AlertDescription className="mt-2 space-y-1">
-                            <p>Your IP <span className="font-medium">{detectedIp}</span> has been authorized. Use the following DNS servers:</p>
+                            <p>Your IP <span className="font-medium">{ipForButton}</span> has been authorized. Use the following DNS servers:</p>
                             <ul className="list-disc list-inside pl-2 font-mono text-sm">
                             {dnsServers.map((server) => (
                                 <li key={server}>{server}</li>
@@ -212,12 +244,12 @@ export default function Home() {
                         </Alert>
                     )}
 
-                    {!detectedIp && !ipLoading && (
+                    {!detectedIp && !ipLoading && !manualIp.trim() && ( // Show only if no IP detected AND no manual IP entered
                          <Alert variant="warning" className="mt-6">
                            <XCircle className="h-4 w-4" />
                            <AlertTitle>IP Detection Failed</AlertTitle>
                            <AlertDescription>
-                             Could not detect your IP address. Please ensure you have a stable internet connection and try refreshing the page. Authorization requires a detected IP.
+                             Could not detect your IP address. Please enter the IP you wish to authorize manually above.
                            </AlertDescription>
                          </Alert>
                     )}
@@ -325,31 +357,6 @@ export default function Home() {
            </div>
          </div>
        </section>
-
-      {/* Call to Action Section - Removed as payment is external */}
-       {/* <section className="w-full py-12 md:py-24 lg:py-32 border-t bg-secondary/30">
-        <div className="container grid items-center justify-center gap-4 px-4 text-center md:px-6">
-          <div className="space-y-3">
-            <h2 className="text-3xl font-bold tracking-tighter md:text-4xl/tight text-foreground">
-              Ready for a Better Internet?
-            </h2>
-            <p className="mx-auto max-w-[600px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-              Obtain your unique access code from an authorized seller and start using ControlD's premium features today.
-            </p>
-          </div>
-          <div className="mx-auto w-full max-w-sm space-y-2">
-             <Button asChild size="lg" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground">
-               <a href="#activate">
-                 Activate Your Code
-                 <KeyRound className="ml-2 h-5 w-5" />
-               </a>
-             </Button>
-            <p className="text-xs text-muted-foreground">
-              Activation is instant once you have a valid code.
-            </p>
-          </div>
-        </div>
-      </section> */}
 
       {/* Footer - Remains the same */}
        <footer className="flex flex-col gap-2 sm:flex-row py-6 w-full shrink-0 items-center px-4 md:px-6 border-t bg-background">
