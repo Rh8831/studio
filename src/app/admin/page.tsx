@@ -21,27 +21,32 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useToast } from '@/hooks/use-toast';
-import { ShieldAlert, CheckCircle, ExternalLink, Download, KeyRound, Link as LinkIcon, Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power } from 'lucide-react'; // Added PowerOff, Power
-import { collection, query, getDocs, doc, updateDoc, orderBy, where, Timestamp, addDoc, serverTimestamp, getDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
-import { formatDistanceToNow, format, isBefore } from 'date-fns';
-import { deactivateAccessCodeAction, generateAccessCodeAction } from '@/app/actions'; // Adjusted actions
+import { ShieldAlert, CheckCircle, Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power } from 'lucide-react'; // Added Power
+// Remove Firebase imports
+// import { collection, query, getDocs, doc, updateDoc, orderBy, where, Timestamp, addDoc, serverTimestamp, getDoc } from 'firebase/firestore';
+// import { db } from '@/lib/firebase';
+import { formatDistanceToNow, format, isBefore, parseISO } from 'date-fns'; // Added parseISO
+import {
+    getAccessCodesAction, // New action to get codes from file
+    generateAccessCodeAction,
+    deactivateAccessCodeAction,
+    reactivateAccessCodeAction // Added reactivate action
+} from '@/app/actions';
 
-// Data structure for Access Codes
+// Data structure matching the file storage
 interface AccessCode {
     id: string;
     code: string;
-    createdAt: Timestamp;
-    expiresAt: Timestamp;
+    createdAt: string; // ISO String
+    expiresAt: string; // ISO String
     isActive: boolean;
     validityMonths: number;
     authorizedIp: string | null;
-    lastAuthorizedAt: Timestamp | null;
-    // paymentSubmissionId: string | null; // Removed
+    lastAuthorizedAt: string | null; // ISO String
     notes?: string;
 }
 
-// Form schema for generating access code
+// Form schema remains the same
 const generateCodeSchema = z.object({
   validityMonths: z.coerce.number().min(1, { message: 'Validity must be at least 1 month.' }),
   notes: z.string().optional(),
@@ -50,14 +55,13 @@ const generateCodeSchema = z.object({
 export default function AdminPage() {
   const router = useRouter();
   const { toast } = useToast();
-  const [isAdmin, setIsAdmin] = useState(false); // State to track admin status (placeholder)
+  const [isAdmin, setIsAdmin] = useState(false); // Placeholder
   const [loadingAdminCheck, setLoadingAdminCheck] = useState(true);
-  // Removed submissions state
   const [accessCodes, setAccessCodes] = useState<AccessCode[]>([]);
   const [loadingData, setLoadingData] = useState(true);
-  const [processingId, setProcessingId] = useState<string | null>(null); // For code actions
-  const [generatedCode, setGeneratedCode] = useState<string | null>(null); // To display newly generated code
-  const [firebaseAvailable, setFirebaseAvailable] = useState(false); // Check if Firebase is ready
+  const [processingId, setProcessingId] = useState<string | null>(null);
+  const [generatedCode, setGeneratedCode] = useState<string | null>(null);
+  // Removed firebaseAvailable state
 
   const generateCodeForm = useForm<z.infer<typeof generateCodeSchema>>({
     resolver: zodResolver(generateCodeSchema),
@@ -67,80 +71,59 @@ export default function AdminPage() {
     },
   });
 
-  // --- Check Firebase availability ---
-  useEffect(() => {
-      if (db) {
-          setFirebaseAvailable(true);
-      } else {
-          toast({
-              title: 'Database Unavailable',
-              description: 'Firebase Firestore is not configured. Admin panel functionality is limited.',
-              variant: 'destructive',
-              duration: 10000,
-          });
-      }
-  }, [toast]);
-
-  // --- Fetching Data ---
+  // --- Fetching Data (from file via action) ---
   const fetchData = async () => {
-     if (!firebaseAvailable || !db) { // Check again before fetching
-        toast({ title: 'Error', description: 'Database not available.', variant: 'destructive' });
-        setLoadingData(false);
-        return;
-      }
     setLoadingData(true);
     try {
-        // Fetch access codes only
-        const codeQuery = query(collection(db, 'accessCodes'), orderBy('createdAt', 'desc'));
-        const codeSnapshot = await getDocs(codeQuery);
-        const fetchedCodes = codeSnapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data(),
-        })) as AccessCode[];
+        // Use the new action to get codes from the file
+        const result = await getAccessCodesAction();
+        if (result.success) {
+            setAccessCodes(result.codes);
+        } else {
+            console.error("Error fetching admin data:", result.message);
+            toast({ title: 'Error', description: result.message || 'Failed to load admin data.', variant: 'destructive' });
+            setAccessCodes([]); // Clear codes on error
+        }
 
-        setAccessCodes(fetchedCodes);
-
-    } catch (error) {
-      console.error("Error fetching admin data:", error);
-      toast({ title: 'Error', description: 'Failed to load admin data.', variant: 'destructive' });
+    } catch (error) { // Catch unexpected errors from the action itself
+      console.error("Error calling getAccessCodesAction:", error);
+      toast({ title: 'Error', description: 'An unexpected error occurred while fetching data.', variant: 'destructive' });
+       setAccessCodes([]); // Clear codes on error
     } finally {
       setLoadingData(false);
     }
   };
 
+  // --- Admin Check & Initial Data Load ---
   useEffect(() => {
-    // --- Simulate Admin Check ---
     const verifyAdmin = async () => {
-      const isAdminUser = true; // Assume admin for UI demo for now
+      // --- TODO: Replace with actual admin verification logic ---
+      // This could involve checking a cookie, session, or another mechanism
+      const isAdminUser = true; // Assume admin for now
+      // --- End Placeholder ---
+
       setIsAdmin(isAdminUser);
 
-      if (isAdminUser && firebaseAvailable) { // Only fetch if admin AND Firebase is ready
-        await fetchData();
-      } else if (!isAdminUser) {
+      if (isAdminUser) {
+        await fetchData(); // Fetch data if admin
+      } else {
         toast({ title: 'Access Denied', description: 'You do not have permission.', variant: 'destructive' });
-        router.push('/'); // Redirect to home page
+        router.push('/'); // Redirect non-admins
       }
-      // If !firebaseAvailable, the error toast is already shown
       setLoadingAdminCheck(false);
     };
 
     verifyAdmin();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router, firebaseAvailable]); // Re-run if firebaseAvailable changes
+  }, [router]); // Only depends on router
 
 
-  // --- Handlers ---
-
-  // Removed payment approval/rejection handlers
+  // --- Handlers (remain largely the same, actions handle storage) ---
 
     const handleGenerateCode = async (values: z.infer<typeof generateCodeSchema>) => {
-         if (!firebaseAvailable) { // Check Firebase before action
-            toast({ title: 'Error', description: 'Database not available.', variant: 'destructive' });
-            return;
-        }
-        setGeneratedCode(null); // Clear previous
-        generateCodeForm.clearErrors(); // Clear previous errors
-        setProcessingId('generate'); // Indicate processing
+        setGeneratedCode(null);
+        generateCodeForm.clearErrors();
+        setProcessingId('generate');
         const result = await generateAccessCodeAction(values.validityMonths, values.notes);
         if (result.success && result.accessCode) {
             toast({ title: 'Success', description: result.message, variant: 'default' });
@@ -154,10 +137,6 @@ export default function AdminPage() {
     };
 
     const handleDeactivateCode = async (codeId: string) => {
-         if (!firebaseAvailable || !db) {
-            toast({ title: 'Error', description: 'Database not available.', variant: 'destructive' });
-            return;
-        }
         setProcessingId(codeId);
         const result = await deactivateAccessCodeAction(codeId);
         if (result.success) {
@@ -169,8 +148,17 @@ export default function AdminPage() {
         setProcessingId(null);
     };
 
-    // Add handler for reactivation (optional, could reuse activate action if kept)
-    // const handleReactivateCode = async (codeId: string) => { ... }
+    const handleReactivateCode = async (codeId: string) => {
+        setProcessingId(codeId);
+        const result = await reactivateAccessCodeAction(codeId);
+        if (result.success) {
+            toast({ title: 'Success', description: result.message, variant: 'default' });
+            await fetchData(); // Refresh list
+        } else {
+            toast({ title: 'Error', description: result.message, variant: 'destructive' });
+        }
+        setProcessingId(null);
+     };
 
 
      const copyToClipboard = (text: string) => {
@@ -179,25 +167,29 @@ export default function AdminPage() {
           .catch(err => toast({ title: 'Error', description: 'Failed to copy.', variant: 'destructive' }));
       };
 
-   const formatTimestamp = (timestamp: Timestamp | null): string => {
-       if (!timestamp) return '-';
+   // Adjusted formatting functions to handle ISO strings
+   const formatTimestamp = (isoString: string | null): string => {
+       if (!isoString) return '-';
        try {
-           return format(timestamp.toDate(), 'PPpp'); // e.g., Jun 20, 2024, 2:30:00 PM
+           const date = parseISO(isoString); // Use parseISO
+           return format(date, 'PPpp'); // e.g., Jun 20, 2024, 2:30:00 PM
        } catch {
            return 'Invalid Date';
        }
    };
 
-   const formatRelativeTimestamp = (timestamp: Timestamp | null): string => {
-        if (!timestamp) return '-';
+   const formatRelativeTimestamp = (isoString: string | null): string => {
+        if (!isoString) return '-';
         try {
-            return formatDistanceToNow(timestamp.toDate(), { addSuffix: true });
+             const date = parseISO(isoString); // Use parseISO
+            return formatDistanceToNow(date, { addSuffix: true });
         } catch {
             return 'Invalid Date';
         }
    };
 
-  // Show loading or unauthorized message
+  // --- Render Logic ---
+
   if (loadingAdminCheck) {
     return (
         <main className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center p-4">
@@ -207,7 +199,6 @@ export default function AdminPage() {
   }
 
   if (!isAdmin) {
-    // This case should ideally be handled by the redirect, but as a fallback:
     return (
         <main className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center p-4">
              <Card className="w-full max-w-md text-center border-destructive">
@@ -231,35 +222,23 @@ export default function AdminPage() {
     <main className="flex min-h-[calc(100vh-4rem)] flex-col items-start p-4 sm:p-8 lg:p-12 bg-gradient-to-br from-background to-secondary/50">
        <div className="flex justify-between items-center w-full mb-6">
             <h1 className="text-3xl font-bold text-foreground">Admin Dashboard</h1>
-             <Button variant="outline" size="sm" onClick={fetchData} disabled={loadingData || !firebaseAvailable}>
+             <Button variant="outline" size="sm" onClick={fetchData} disabled={loadingData}>
                 <RefreshCw className={`h-4 w-4 ${loadingData ? 'animate-spin' : ''}`} />
                 <span className="ml-2 hidden sm:inline">Refresh Data</span>
              </Button>
        </div>
 
-        {!firebaseAvailable && (
-             <Card className="w-full mb-6 border-destructive">
-                 <CardHeader>
-                     <CardTitle className="text-destructive">Database Unavailable</CardTitle>
-                 </CardHeader>
-                 <CardContent>
-                     <p>Firebase Firestore is not configured or failed to initialize. Please check your environment variables and console for errors. Admin functionality is limited.</p>
-                 </CardContent>
-             </Card>
-         )}
+        {/* Removed Firebase availability check card */}
 
         <Tabs defaultValue="codes" className="w-full">
-            <TabsList className="grid w-full grid-cols-2 mb-6"> {/* Adjusted grid columns */}
-                {/* <TabsTrigger value="payments" disabled={!firebaseAvailable}>Payments</TabsTrigger> */}
-                <TabsTrigger value="codes" disabled={!firebaseAvailable}>Access Codes</TabsTrigger>
-                <TabsTrigger value="generate" disabled={!firebaseAvailable}>Generate Code</TabsTrigger>
+            <TabsList className="grid w-full grid-cols-2 mb-6">
+                <TabsTrigger value="codes">Access Codes</TabsTrigger>
+                <TabsTrigger value="generate">Generate Code</TabsTrigger>
             </TabsList>
-
-            {/* Payment Submissions Tab Removed */}
 
             {/* Access Codes Tab */}
             <TabsContent value="codes">
-                 <Card className={`w-full shadow-lg rounded-xl border border-border ${!firebaseAvailable ? 'opacity-50 pointer-events-none' : ''}`}>
+                 <Card className="w-full shadow-lg rounded-xl border border-border">
                      <CardHeader>
                          <CardTitle>Access Codes</CardTitle>
                          <CardDescription>View and manage generated access codes.</CardDescription>
@@ -278,7 +257,6 @@ export default function AdminPage() {
                                      <TableHead>Expires</TableHead>
                                      <TableHead>Authorized IP</TableHead>
                                      <TableHead>Last Used</TableHead>
-                                     {/* <TableHead>Payment ID</TableHead> */}
                                      <TableHead>Notes</TableHead>
                                      <TableHead>Created</TableHead>
                                       <TableHead className="text-right">Actions</TableHead>
@@ -286,7 +264,9 @@ export default function AdminPage() {
                              </TableHeader>
                              <TableBody>
                                  {accessCodes.map((code) => {
-                                     const isExpired = code.expiresAt && isBefore(code.expiresAt.toDate(), new Date());
+                                     // Check expiry using parsed date
+                                     const expiresAtDate = parseISO(code.expiresAt);
+                                     const isExpired = isBefore(expiresAtDate, new Date());
                                      const isActiveAndNotExpired = code.isActive && !isExpired;
                                      return (
                                          <TableRow key={code.id} className={processingId === code.id ? 'opacity-50' : ''}>
@@ -308,9 +288,6 @@ export default function AdminPage() {
                                              <TableCell title={formatTimestamp(code.lastAuthorizedAt)}>
                                                 {formatRelativeTimestamp(code.lastAuthorizedAt)}
                                              </TableCell>
-                                             {/* <TableCell className="max-w-[100px] truncate" title={code.paymentSubmissionId || undefined}>
-                                                {code.paymentSubmissionId || '-'}
-                                            </TableCell> */}
                                              <TableCell className="max-w-[150px] truncate" title={code.notes}>{code.notes || '-'}</TableCell>
                                              <TableCell className="text-right whitespace-nowrap" title={formatTimestamp(code.createdAt)}>
                                                 {formatRelativeTimestamp(code.createdAt)}
@@ -321,7 +298,7 @@ export default function AdminPage() {
                                                         variant="ghost"
                                                         size="sm"
                                                         onClick={() => handleDeactivateCode(code.id)}
-                                                        disabled={!!processingId || !firebaseAvailable}
+                                                        disabled={!!processingId}
                                                         className="text-red-600 hover:text-red-700 hover:bg-red-100/50"
                                                         title="Deactivate Code"
                                                      >
@@ -329,21 +306,21 @@ export default function AdminPage() {
                                                          <span className="sr-only">Deactivate</span>
                                                      </Button>
                                                 )}
-                                                 {(!code.isActive || isExpired) && (
-                                                     <span className="text-xs text-muted-foreground italic">No actions</span>
-                                                     /* Optionally add a reactivate button here
+                                                 {(!code.isActive || isExpired) && !isExpired && ( // Show activate only if inactive but not expired
                                                      <Button
                                                          variant="ghost"
                                                          size="sm"
-                                                         // onClick={() => handleReactivateCode(code.id)}
-                                                         disabled={!!processingId || !firebaseAvailable}
+                                                         onClick={() => handleReactivateCode(code.id)}
+                                                         disabled={!!processingId}
                                                          className="text-green-600 hover:text-green-700 hover:bg-green-100/50"
-                                                          title="Reactivate Code"
+                                                         title="Reactivate Code"
                                                      >
                                                          <Power className="h-4 w-4" />
                                                          <span className="sr-only">Reactivate</span>
                                                      </Button>
-                                                     */
+                                                 )}
+                                                 {isExpired && (
+                                                    <span className="text-xs text-muted-foreground italic pr-2">Expired</span>
                                                  )}
                                              </TableCell>
                                          </TableRow>
@@ -358,7 +335,7 @@ export default function AdminPage() {
 
             {/* Generate Code Tab */}
             <TabsContent value="generate">
-                <Card className={`w-full max-w-md mx-auto shadow-lg rounded-xl border border-border ${!firebaseAvailable ? 'opacity-50 pointer-events-none' : ''}`}>
+                <Card className="w-full max-w-md mx-auto shadow-lg rounded-xl border border-border">
                     <CardHeader>
                         <CardTitle>Generate New Access Code</CardTitle>
                         <CardDescription>Create a new, active code for a user.</CardDescription>
@@ -378,7 +355,7 @@ export default function AdminPage() {
                                             min="1"
                                             {...field}
                                             className="text-foreground"
-                                            disabled={generateCodeForm.formState.isSubmitting || !firebaseAvailable || !!processingId}
+                                            disabled={generateCodeForm.formState.isSubmitting || !!processingId}
                                         />
                                         </FormControl>
                                         <FormMessage />
@@ -397,14 +374,14 @@ export default function AdminPage() {
                                             {...field}
                                             className="text-foreground placeholder:text-muted-foreground resize-none"
                                             rows={3}
-                                            disabled={generateCodeForm.formState.isSubmitting || !firebaseAvailable || !!processingId}
+                                            disabled={generateCodeForm.formState.isSubmitting || !!processingId}
                                         />
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>
                                     )}
                                 />
-                                 <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={generateCodeForm.formState.isSubmitting || !firebaseAvailable || !!processingId}>
+                                 <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={generateCodeForm.formState.isSubmitting || !!processingId}>
                                     {generateCodeForm.formState.isSubmitting || processingId === 'generate' ? (
                                     <>
                                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -428,7 +405,6 @@ export default function AdminPage() {
                                         <Copy className="h-4 w-4" />
                                     </Button>
                                 </div>
-                                {/* <p className="text-xs text-muted-foreground mt-2">This code is active and ready to be used.</p> */}
                             </div>
                          )}
                     </CardContent>
