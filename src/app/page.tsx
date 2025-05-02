@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { CheckCircle, ShieldCheck, Zap, Globe, MonitorSmartphone, ArrowRight, KeyRound } from 'lucide-react';
 import Image from 'next/image';
-import { IpAuthorizationForm } from '@/components/ip-authorization-form'; // Import the form
+// import { IpAuthorizationForm } from '@/components/ip-authorization-form'; // Not needed here anymore
 import { useEffect, useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Input } from '@/components/ui/input';
@@ -41,7 +41,7 @@ export default function Home() {
             console.error("Failed to fetch IP address:", error);
             toast({
                 title: 'IP Detection Failed',
-                description: 'Could not automatically detect your IP address. Please enter it manually.',
+                description: 'Could not automatically detect your IP address. Please enter it manually if needed.',
                 variant: 'destructive',
                 duration: 5000,
             });
@@ -114,17 +114,18 @@ export default function Home() {
                   ControlD provides advanced DNS filtering, proxy services, and device management to enhance your online privacy, security, and freedom. Simple, code-based access.
                 </p>
               </div>
+               {/* Removed CTA buttons related to payment */}
               <div className="flex flex-col gap-2 min-[400px]:flex-row">
-                <Button asChild size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">
-                  <Link href="/payment">
-                    Get Access Code
-                    <ArrowRight className="ml-2 h-5 w-5" />
-                  </Link>
-                </Button>
-                <Button asChild variant="outline" size="lg">
-                  <Link href="#features">
+                 <Button asChild size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">
+                     <a href="#activate">
+                         Activate Service
+                         <KeyRound className="ml-2 h-5 w-5" />
+                     </a>
+                 </Button>
+                 <Button asChild variant="outline" size="lg">
+                  <a href="#features">
                     Learn More
-                  </Link>
+                  </a>
                 </Button>
               </div>
             </div>
@@ -172,6 +173,11 @@ export default function Home() {
                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                                  Detecting IP...
                              </>
+                             ) : !detectedIp ? (
+                              <>
+                                <XCircle className="mr-2 h-4 w-4" />
+                                IP Detection Failed
+                              </>
                              ) : (
                              <>
                                  <Wifi className="mr-2 h-4 w-4" />
@@ -207,11 +213,11 @@ export default function Home() {
                     )}
 
                     {!detectedIp && !ipLoading && (
-                         <Alert variant="destructive" className="mt-6">
+                         <Alert variant="warning" className="mt-6">
                            <XCircle className="h-4 w-4" />
                            <AlertTitle>IP Detection Failed</AlertTitle>
                            <AlertDescription>
-                             Could not detect your IP address. Please ensure you have a stable internet connection and try refreshing the page. Manual IP entry is not currently supported.
+                             Could not detect your IP address. Please ensure you have a stable internet connection and try refreshing the page. Authorization requires a detected IP.
                            </AlertDescription>
                          </Alert>
                     )}
@@ -220,10 +226,7 @@ export default function Home() {
             </Card>
 
             <p className="mt-6 text-center text-sm text-muted-foreground">
-                Need an access code?{' '}
-                <Link href="/payment" className="font-medium text-accent hover:underline">
-                Submit Payment
-                </Link>
+                Need an access code? Obtain one from an authorized third-party seller.
             </p>
             </div>
         </section>
@@ -299,7 +302,7 @@ export default function Home() {
                ControlD Public DNS
              </h2>
              <p className="mx-auto max-w-[600px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-               Use our free, secure DNS servers for a basic privacy boost. Get an access code for advanced features.
+               Use our free, secure DNS servers for a basic privacy boost. Obtain an access code for advanced features.
              </p>
              <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mt-4">
                 <Card className="bg-secondary/50 shadow-md">
@@ -323,31 +326,30 @@ export default function Home() {
          </div>
        </section>
 
-      {/* Call to Action Section */}
-      <section className="w-full py-12 md:py-24 lg:py-32 border-t bg-secondary/30">
+      {/* Call to Action Section - Removed as payment is external */}
+       {/* <section className="w-full py-12 md:py-24 lg:py-32 border-t bg-secondary/30">
         <div className="container grid items-center justify-center gap-4 px-4 text-center md:px-6">
           <div className="space-y-3">
             <h2 className="text-3xl font-bold tracking-tighter md:text-4xl/tight text-foreground">
               Ready for a Better Internet?
             </h2>
             <p className="mx-auto max-w-[600px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-              Submit your payment proof to receive your unique access code and start using ControlD's premium features today.
+              Obtain your unique access code from an authorized seller and start using ControlD's premium features today.
             </p>
           </div>
           <div className="mx-auto w-full max-w-sm space-y-2">
              <Button asChild size="lg" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground">
-               <Link href="/payment">
-                 Submit Payment Proof
-                 <ArrowRight className="ml-2 h-5 w-5" />
-               </Link>
+               <a href="#activate">
+                 Activate Your Code
+                 <KeyRound className="ml-2 h-5 w-5" />
+               </a>
              </Button>
             <p className="text-xs text-muted-foreground">
-              Activation is manual after payment verification.
-              {/* Link to pricing or contact removed/modified */}
+              Activation is instant once you have a valid code.
             </p>
           </div>
         </div>
-      </section>
+      </section> */}
 
       {/* Footer - Remains the same */}
        <footer className="flex flex-col gap-2 sm:flex-row py-6 w-full shrink-0 items-center px-4 md:px-6 border-t bg-background">

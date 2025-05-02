@@ -1,7 +1,7 @@
 'use server';
 
 import { db } from '@/lib/firebase';
-import { doc, getDoc, updateDoc, setDoc, collection, addDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, setDoc, Timestamp, serverTimestamp } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
 import { addMonths, isBefore } from 'date-fns';
 
@@ -168,7 +168,7 @@ export async function authorizeIpWithCodeAction(accessCode: string, ipAddress: s
      const now = Timestamp.now();
      if (codeData.expiresAt && isBefore(codeData.expiresAt.toDate(), now.toDate())) {
         // Optionally deactivate the code here
-        // await updateDoc(codeDocRef, { isActive: false });
+        await updateDoc(codeDocRef, { isActive: false });
         return { success: false, message: 'Access code has expired.' };
      }
 
@@ -216,6 +216,7 @@ export async function authorizeIpWithCodeAction(accessCode: string, ipAddress: s
 /**
  * Server action for Admins to generate a new access code.
  * Stores the code, validity period, and initial state in Firestore.
+ * Codes are generated as ACTIVE by default.
  * IMPORTANT: Add proper admin authorization check before calling this.
  *
  * @param validityMonths - How many months the code should be valid for.
@@ -259,15 +260,15 @@ export async function generateAccessCodeAction(validityMonths: number, notes?: s
        code: newCode, // Store the code itself in the document too
        createdAt: serverTimestamp(),
        expiresAt: expiresAt,
-       isActive: false, // Start as inactive, admin activates after payment confirmation
+       isActive: true, // Default to active, since payment is handled externally
        validityMonths: validityMonths,
        authorizedIp: null, // No IP authorized initially
        lastAuthorizedAt: null,
-       paymentSubmissionId: null, // Link to payment submission later
+       // paymentSubmissionId: null, // Removed payment linkage
        notes: notes || '',
      });
 
-     console.log(`Generated new access code: ${newCode}, valid for ${validityMonths} months.`);
+     console.log(`Generated new active access code: ${newCode}, valid for ${validityMonths} months.`);
      return { success: true, message: 'Access code generated successfully.', accessCode: newCode };
 
    } catch (error) {
@@ -281,25 +282,22 @@ export async function generateAccessCodeAction(validityMonths: number, notes?: s
 }
 
 /**
- * Server action for Admins to activate an access code.
- * Typically called after verifying a payment submission.
- * Optionally links the code to the payment submission ID.
+ * Server action for Admins to deactivate an access code.
  * IMPORTANT: Add proper admin authorization check before calling this.
  *
- * @param accessCode The code to activate.
- * @param paymentSubmissionId Optional ID of the payment submission to link.
+ * @param accessCode The code to deactivate.
  * @returns A promise resolving to { success: boolean, message: string }.
  */
-export async function activateAccessCodeAction(accessCode: string, paymentSubmissionId?: string): Promise<{ success: boolean; message: string }> {
+export async function deactivateAccessCodeAction(accessCode: string): Promise<{ success: boolean; message: string }> {
      // Check if Firestore is available
      if (!db) {
-         console.error("activateAccessCodeAction: Firestore database is not initialized.");
+         console.error("deactivateAccessCodeAction: Firestore database is not initialized.");
          return { success: false, message: 'Database service is unavailable.' };
      }
     // --- TODO: Implement Admin Check ---
     // const isAdmin = await checkAdminStatus();
     // if (!isAdmin) {
-    //   console.warn(`Unauthorized attempt to activate code: ${accessCode}`);
+    //   console.warn(`Unauthorized attempt to deactivate code: ${accessCode}`);
     //   return { success: false, message: 'Unauthorized: Admin privileges required.' };
     // }
     // --- End Admin Check ---
@@ -316,19 +314,14 @@ export async function activateAccessCodeAction(accessCode: string, paymentSubmis
        return { success: false, message: 'Access code not found.' };
      }
 
-     const updateData: { isActive: boolean; paymentSubmissionId?: string } = { isActive: true };
-     if (paymentSubmissionId) {
-         updateData.paymentSubmissionId = paymentSubmissionId;
-     }
+     await updateDoc(codeDocRef, { isActive: false });
 
-     await updateDoc(codeDocRef, updateData);
-
-     console.log(`Activated access code: ${accessCode}${paymentSubmissionId ? ` and linked to payment ${paymentSubmissionId}` : ''}`);
-     return { success: true, message: `Access code ${accessCode} activated successfully.` };
+     console.log(`Deactivated access code: ${accessCode}`);
+     return { success: true, message: `Access code ${accessCode} deactivated successfully.` };
 
    } catch (error) {
-     console.error(`Error activating access code ${accessCode}:`, error);
-     let message = 'Failed to activate access code due to a server error.';
+     console.error(`Error deactivating access code ${accessCode}:`, error);
+     let message = 'Failed to deactivate access code due to a server error.';
      if (error instanceof Error) {
          message = `Server error: ${error.message}`;
      }
@@ -336,110 +329,5 @@ export async function activateAccessCodeAction(accessCode: string, paymentSubmis
    }
 }
 
-/**
- * Server action for Admins to associate a payment submission with an access code.
- * IMPORTANT: Add proper admin authorization check before calling this.
- *
- * @param accessCode The access code.
- * @param paymentSubmissionId The ID of the payment submission.
- * @returns A promise resolving to { success: boolean, message: string }.
- */
-export async function linkPaymentToCodeAction(accessCode: string, paymentSubmissionId: string): Promise<{ success: boolean; message: string }> {
-    // Check if Firestore is available
-    if (!db) {
-        console.error("linkPaymentToCodeAction: Firestore database is not initialized.");
-        return { success: false, message: 'Database service is unavailable.' };
-    }
-    // --- TODO: Implement Admin Check ---
-    // const isAdmin = await checkAdminStatus();
-    // if (!isAdmin) {
-    //   console.warn(`Unauthorized attempt to link payment ${paymentSubmissionId} to code ${accessCode}`);
-    //   return { success: false, message: 'Unauthorized: Admin privileges required.' };
-    // }
-    // --- End Admin Check ---
 
-   if (!accessCode || !paymentSubmissionId) {
-       return { success: false, message: 'Access code and payment submission ID are required.' };
-   }
-
-   try {
-     const codeDocRef = doc(db, 'accessCodes', accessCode);
-     const codeDocSnap = await getDoc(codeDocRef);
-
-     if (!codeDocSnap.exists()) {
-       return { success: false, message: 'Access code not found.' };
-     }
-
-     // Potentially check if payment submission exists too before linking
-
-     await updateDoc(codeDocRef, {
-       paymentSubmissionId: paymentSubmissionId,
-     });
-
-     console.log(`Linked payment ${paymentSubmissionId} to code ${accessCode}`);
-     return { success: true, message: `Payment linked to access code ${accessCode} successfully.` };
-
-   } catch (error) {
-     console.error(`Error linking payment ${paymentSubmissionId} to code ${accessCode}:`, error);
-     let message = 'Failed to link payment due to a server error.';
-      if (error instanceof Error) {
-          message = `Server error: ${error.message}`;
-      }
-     return { success: false, message: message };
-   }
-}
-
-
-// --- Payment Submission Action (Modified to not require auth) ---
-/**
- * Server action to handle payment proof submission.
- * Saves the submission details (including receipt URL) to Firestore.
- * Does NOT require user authentication.
- *
- * @param formData Includes receiptUrl, transactionId (optional), notes (optional).
- * @returns A promise resolving to { success: boolean, message: string, submissionId?: string }.
- */
-export async function submitPaymentProofAction(formData: {
-  receiptUrl: string;
-  transactionId?: string;
-  notes?: string;
-}): Promise<{ success: boolean; message: string; submissionId?: string }> {
-  // Check if Firestore is available
-  if (!db) {
-     console.error("submitPaymentProofAction: Firestore database is not initialized.");
-    return { success: false, message: 'Database service is unavailable. Please try again later or contact support.' };
-  }
-  if (!formData.receiptUrl) {
-    return { success: false, message: 'Receipt URL is required.' };
-  }
-
-  console.log("Submitting payment proof:", formData);
-
-  try {
-    const docRef = await addDoc(collection(db, 'paymentSubmissions'), {
-      receiptUrl: formData.receiptUrl,
-      transactionId: formData.transactionId || null,
-      notes: formData.notes || '',
-      submittedAt: serverTimestamp(),
-      status: 'pending', // Initial status
-      // No userId or userEmail needed anymore
-    });
-
-    console.log(`Payment submission successful with ID: ${docRef.id}`);
-    return {
-      success: true,
-      message: 'Payment proof submitted successfully for review.',
-      submissionId: docRef.id,
-    };
-  } catch (error) {
-    console.error('Error submitting payment proof:', error);
-    let message = 'Failed to submit payment proof due to a server error.';
-    if (error instanceof Error) {
-        message = `Server error: ${error.message}`;
-    }
-    return {
-      success: false,
-      message: message,
-    };
-  }
-}
+// Removed activateAccessCodeAction, linkPaymentToCodeAction, and submitPaymentProofAction as they are no longer needed.

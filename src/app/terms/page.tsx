@@ -16,27 +16,27 @@ export default function TermsPage() {
           </p>
           <h3 className="font-semibold text-foreground pt-4">Service Description</h3>
           <p>
-            ControlD Manager provides a simplified interface to interact with the ControlD API for managing DNS settings and IP authorization based on access codes obtained through offline payment verification.
+            ControlD Manager provides a simplified interface to interact with the ControlD API for IP authorization using pre-generated access codes. This service facilitates access to ControlD's DNS filtering and proxy features.
           </p>
           <h3 className="font-semibold text-foreground pt-4">Access Codes</h3>
           <p>
-            Access codes are provided after manual verification of payment. Codes are valid for a specified period and grant the ability to authorize a single IP address with the associated ControlD device. Sharing or reselling codes is prohibited.
+            Access codes are obtained through authorized third-party sellers or provided by the service administrator. Each code is valid for a predetermined period (e.g., number of months) starting from its generation or activation date, as indicated in the associated record. Codes grant the ability to authorize a single IP address at a time with the associated ControlD device configuration. Sharing or reselling codes is strictly prohibited unless explicitly permitted by the administrator. Codes may become inactive if they expire or are manually deactivated by an administrator.
           </p>
           <h3 className="font-semibold text-foreground pt-4">IP Authorization</h3>
           <p>
-            Authorizing a new IP address using a valid code will typically overwrite the previously authorized IP for that specific ControlD device configuration linked to your service setup.
+            Using a valid, active access code authorizes the user's current public IP address with the ControlD service linked to our configuration. Authorizing a new IP address implicitly replaces any previously authorized IP address associated with that specific ControlD device configuration used by this service. It is the user's responsibility to ensure they are authorizing the correct IP address. The service attempts to detect the user's IP, but accuracy is not guaranteed.
           </p>
            <h3 className="font-semibold text-foreground pt-4">Disclaimer</h3>
            <p>
-             The service is provided "as is" without any warranties. We are not responsible for the availability or functionality of the underlying ControlD service. We do not guarantee uninterrupted access. Use at your own risk.
+             The service is provided "as is" without any warranties, express or implied. We are not responsible for the availability, functionality, security, or privacy practices of the underlying ControlD service (<a href="https://controld.com" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">controld.com</a>). We do not guarantee uninterrupted access to this authorization portal or the ControlD service itself. Use both services at your own risk. We are not liable for any issues arising from incorrect IP detection or authorization.
            </p>
            <h3 className="font-semibold text-foreground pt-4">Limitation of Liability</h3>
            <p>
-             In no event shall ControlD Manager, nor any of its officers, directors and employees, be held liable for anything arising out of or in any way connected with your use of this website.
+             In no event shall ControlD Manager, its operators, or affiliates be held liable for any direct, indirect, incidental, special, or consequential damages arising out of or in any way connected with your use of this website or the associated ControlD service, whether based on contract, tort, strict liability, or otherwise.
            </p>
           <h3 className="font-semibold text-foreground pt-4">Governing Law</h3>
           <p>
-            These terms will be governed by and interpreted in accordance with the laws of [Your Jurisdiction], and you submit to the non-exclusive jurisdiction of the state and federal courts located in [Your Jurisdiction] for the resolution of any disputes.
+            These terms will be governed by and interpreted in accordance with the laws of [Specify Your Jurisdiction - e.g., the State of California], and you submit to the non-exclusive jurisdiction of the state and federal courts located in [Specify Your Jurisdiction - e.g., California] for the resolution of any disputes.
           </p>
            <p className="pt-4 text-sm">
              Last updated: {new Date().toLocaleDateString()}

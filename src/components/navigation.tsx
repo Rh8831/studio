@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
-import { Menu, ShieldCheck, KeyRound, CreditCard, Settings } from 'lucide-react';
+import { Menu, ShieldCheck, KeyRound, Settings } from 'lucide-react'; // Removed CreditCard
 // import { useAuth } from '@/context/auth-context'; // No longer needed
 // import { auth } from '@/lib/firebase'; // No longer needed
 // import { signOut } from 'firebase/auth'; // No longer needed
@@ -20,7 +20,7 @@ export function Navigation() {
 
   const navLinks = [
     { href: '/', label: 'Home / Activate' },
-    { href: '/payment', label: 'Get Code' },
+    // { href: '/payment', label: 'Get Code' }, // Removed payment link
     { href: '/admin', label: 'Admin' }, // Keep admin link, access control handled on the page
   ];
 
@@ -74,7 +74,7 @@ export function Navigation() {
                               }}
                         >
                             {link.href === '/' && <KeyRound className="h-5 w-5" />}
-                            {link.href === '/payment' && <CreditCard className="h-5 w-5" />}
+                            {/* {link.href === '/payment' && <CreditCard className="h-5 w-5" />} // Removed */}
                             {link.href === '/admin' && <Settings className="h-5 w-5" />}
                             {link.label}
                         </Link>
