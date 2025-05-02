@@ -3,25 +3,14 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
-import { Menu, ShieldCheck, KeyRound, Settings } from 'lucide-react'; // Removed CreditCard
-// import { useAuth } from '@/context/auth-context'; // No longer needed
-// import { auth } from '@/lib/firebase'; // No longer needed
-// import { signOut } from 'firebase/auth'; // No longer needed
-import { useRouter } from 'next/navigation';
-import { useToast } from '@/hooks/use-toast';
+import { Menu, ShieldCheck, KeyRound } from 'lucide-react'; // Removed Settings
 import { ModeToggle } from './mode-toggle';
 
 export function Navigation() {
-  // const { user, loading } = useAuth(); // No longer needed
-  const router = useRouter();
-  const { toast } = useToast();
-
-  // Sign out logic removed
-
+  // Admin link is removed. Access is via the secret path directly.
   const navLinks = [
     { href: '/', label: 'Home / Activate' },
-    // { href: '/payment', label: 'Get Code' }, // Removed payment link
-    { href: '/admin', label: 'Admin' }, // Keep admin link, access control handled on the page
+    // { href: `/${process.env.NEXT_PUBLIC_ADMIN_ROUTE_SECRET}`, label: 'Admin' }, // Removed dynamic link too for security
   ];
 
   return (
@@ -44,7 +33,6 @@ export function Navigation() {
             </Link>
           ))}
           <ModeToggle />
-          {/* User/logout info removed */}
         </nav>
 
         {/* Mobile Navigation */}
@@ -64,7 +52,6 @@ export function Navigation() {
                             key={link.href}
                             href={link.href}
                             className="flex items-center gap-4 px-2.5 text-muted-foreground hover:text-foreground"
-                            // Add icons for mobile view
                              onClick={() => {
                                // Close sheet on navigation
                                 const closeButton = document.querySelector('[data-radix-dialog-close]');
@@ -74,12 +61,10 @@ export function Navigation() {
                               }}
                         >
                             {link.href === '/' && <KeyRound className="h-5 w-5" />}
-                            {/* {link.href === '/payment' && <CreditCard className="h-5 w-5" />} // Removed */}
-                            {link.href === '/admin' && <Settings className="h-5 w-5" />}
+                            {/* {link.href.includes(process.env.NEXT_PUBLIC_ADMIN_ROUTE_SECRET || 'fallback-admin') && <Settings className="h-5 w-5" />} Removed */}
                             {link.label}
                         </Link>
                         ))}
-                         {/* User/logout info removed */}
                     </nav>
                 </SheetContent>
             </Sheet>

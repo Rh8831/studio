@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -21,14 +20,14 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useToast } from '@/hooks/use-toast';
-import { ShieldAlert, CheckCircle, Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power } from 'lucide-react'; // Added Power
-import { formatDistanceToNow, format, isBefore, parseISO } from 'date-fns'; // Added parseISO
+import { CheckCircle, Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power } from 'lucide-react';
+import { formatDistanceToNow, format, isBefore, parseISO } from 'date-fns';
 import {
-    getAccessCodesAction, // New action to get codes from file
+    getAccessCodesAction,
     generateAccessCodeAction,
     deactivateAccessCodeAction,
-    reactivateAccessCodeAction // Added reactivate action
-} from '@/app/actions';
+    reactivateAccessCodeAction
+} from '@/app/actions'; // Ensure actions are imported correctly
 
 // Data structure matching the file storage
 interface AccessCode {
@@ -49,11 +48,8 @@ const generateCodeSchema = z.object({
   notes: z.string().optional(),
 });
 
-export default function AdminPage() {
-  const router = useRouter();
+export default function AdminDashboardContent() {
   const { toast } = useToast();
-  const [isAdmin, setIsAdmin] = useState(false); // Placeholder
-  const [loadingAdminCheck, setLoadingAdminCheck] = useState(true);
   const [accessCodes, setAccessCodes] = useState<AccessCode[]>([]);
   const [loadingData, setLoadingData] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -70,11 +66,12 @@ export default function AdminPage() {
   // --- Fetching Data (from file via action) ---
   const fetchData = async () => {
     setLoadingData(true);
+    setGeneratedCode(null); // Clear generated code on refresh
     try {
-        // Use the new action to get codes from the file
+        // Use the action to get codes from the file
         const result = await getAccessCodesAction();
         if (result.success) {
-            // Sorting is now handled in the server action
+            // Sorting is handled in the server action
             setAccessCodes(result.codes);
         } else {
             console.error("Error fetching admin data:", result.message);
@@ -91,28 +88,11 @@ export default function AdminPage() {
     }
   };
 
-  // --- Admin Check & Initial Data Load ---
+  // --- Initial Data Load ---
   useEffect(() => {
-    const verifyAdmin = async () => {
-      // --- TODO: Replace with actual admin verification logic ---
-      // This could involve checking a cookie, session, or another mechanism
-      const isAdminUser = true; // Assume admin for now
-      // --- End Placeholder ---
-
-      setIsAdmin(isAdminUser);
-
-      if (isAdminUser) {
-        await fetchData(); // Fetch data if admin
-      } else {
-        toast({ title: 'Access Denied', description: 'You do not have permission.', variant: 'destructive' });
-        router.push('/'); // Redirect non-admins
-      }
-      setLoadingAdminCheck(false);
-    };
-
-    verifyAdmin();
+      fetchData(); // Fetch data on component mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router]); // Only depends on router
+  }, []);
 
 
   // --- Handlers (remain largely the same, actions handle storage) ---
@@ -184,35 +164,6 @@ export default function AdminPage() {
             return 'Invalid Date';
         }
    };
-
-  // --- Render Logic ---
-
-  if (loadingAdminCheck) {
-    return (
-        <main className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center p-4">
-             <Loader2 className="h-16 w-16 animate-spin text-accent" />
-         </main>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-        <main className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center p-4">
-             <Card className="w-full max-w-md text-center border-destructive">
-                 <CardHeader>
-                     <ShieldAlert className="h-12 w-12 mx-auto text-destructive" />
-                     <CardTitle>Access Denied</CardTitle>
-                 </CardHeader>
-                 <CardContent>
-                     <p>You do not have permission to view this page.</p>
-                     <Button asChild variant="destructive" className="mt-4">
-                         <a href="/">Go to Home</a>
-                     </Button>
-                 </CardContent>
-             </Card>
-         </main>
-    );
-  }
 
   // Render Admin dashboard content
   return (
@@ -286,7 +237,7 @@ export default function AdminPage() {
                                              <TableCell title={formatTimestamp(code.lastAuthorizedAt)}>
                                                 {formatRelativeTimestamp(code.lastAuthorizedAt)}
                                              </TableCell>
-                                             <TableCell className="max-w-[150px] truncate" title={code.notes}>{code.notes || '-'}</TableCell>
+                                             <TableCell className="max-w-[150px] truncate" title={code.notes || undefined}>{code.notes || '-'}</TableCell>
                                              <TableCell className="text-right">
                                                 {code.isActive && !isExpired && (
                                                      <Button
@@ -314,7 +265,7 @@ export default function AdminPage() {
                                                          <span className="sr-only">Reactivate</span>
                                                      </Button>
                                                  )}
-                                                 {isExpired && code.isActive && ( // Show expired badge only if it was previously active
+                                                 {isExpired && code.isActive && ( // Show expired text only if it was previously active but now expired
                                                     <span className="text-xs text-muted-foreground italic pr-2">Expired</span>
                                                  )}
                                              </TableCell>
@@ -376,7 +327,7 @@ export default function AdminPage() {
                                     </FormItem>
                                     )}
                                 />
-                                 <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={generateCodeForm.formState.isSubmitting || !!processingId}>
+                                 <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={generateCodeForm.formState.isSubmitting || processingId === 'generate'}>
                                     {generateCodeForm.formState.isSubmitting || processingId === 'generate' ? (
                                     <>
                                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />

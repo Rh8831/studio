@@ -324,22 +324,43 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
 }
 
 
-// --- Admin Actions (Remain unchanged) ---
+// --- Admin Actions ---
+
+/**
+ * Verifies the provided admin credentials against environment variables.
+ * THIS IS A VERY BASIC and INSECURE method, suitable only for local development/testing.
+ * DO NOT use this in a production environment. Use a proper authentication library.
+ *
+ * @param username The submitted username.
+ * @param password The submitted password.
+ * @returns A promise resolving to { success: boolean, message: string }.
+ */
+export async function verifyAdminCredentials(username?: string, password?: string): Promise<{ success: boolean; message: string }> {
+    const expectedUsername = process.env.ADMIN_USERNAME;
+    const expectedPassword = process.env.ADMIN_PASSWORD;
+
+    if (!expectedUsername || !expectedPassword) {
+        console.error("Admin credentials are not set in environment variables.");
+        return { success: false, message: 'Server configuration error. Admin login is unavailable.' };
+    }
+
+    if (username === expectedUsername && password === expectedPassword) {
+        return { success: true, message: 'Login successful.' };
+    } else {
+        return { success: false, message: 'Invalid username or password.' };
+    }
+}
+
 
 /**
  * Server action for Admins to get all access codes.
  * Reads codes from the JSON file.
- * IMPORTANT: Add proper admin authorization check before calling this.
+ * NOTE: This action itself doesn't have auth, relies on the calling context (page) to be protected.
  * @returns A promise resolving to { success: boolean, codes: AccessCodeData[], message?: string }.
  */
 export async function getAccessCodesAction(): Promise<{ success: boolean; codes: AccessCodeData[]; message?: string }> {
-    // --- TODO: Implement Admin Check ---
-    // const isAdmin = await checkAdminStatus(); // Replace with your actual admin check logic
-    // if (!isAdmin) {
-    //   console.warn("Unauthorized attempt to get access codes.");
-    //   return { success: false, codes: [], message: 'Unauthorized: Admin privileges required.' };
-    // }
-    // --- End Admin Check ---
+    // The actual check happens on the page level now.
+    // If this action could be called from elsewhere, add the check here too.
     try {
         const codes = await readAccessCodes();
         // Sort codes by creation date, newest first
@@ -360,21 +381,14 @@ export async function getAccessCodesAction(): Promise<{ success: boolean; codes:
  * Server action for Admins to generate a new access code.
  * Stores the code, validity period, and initial state in the JSON file.
  * Codes are generated as ACTIVE by default.
- * IMPORTANT: Add proper admin authorization check before calling this.
+ * NOTE: This action itself doesn't have auth, relies on the calling context (page) to be protected.
  *
  * @param validityMonths - How many months the code should be valid for.
  * @param notes - Optional admin notes about the code/user.
  * @returns A promise resolving to { success: boolean, message: string, accessCode?: string }.
  */
 export async function generateAccessCodeAction(validityMonths: number, notes?: string): Promise<{ success: boolean; message: string; accessCode?: string }> {
-    // --- TODO: Implement Admin Check ---
-    // const isAdmin = await checkAdminStatus();
-    // if (!isAdmin) {
-    //   console.warn("Unauthorized attempt to generate access code.");
-    //   return { success: false, message: 'Unauthorized: Admin privileges required.' };
-    // }
-    // --- End Admin Check ---
-
+    // The actual check happens on the page level now.
    if (validityMonths <= 0) {
         return { success: false, message: 'Validity period must be positive.' };
    }
@@ -427,20 +441,13 @@ export async function generateAccessCodeAction(validityMonths: number, notes?: s
 /**
  * Server action for Admins to deactivate an access code.
  * Updates the code's status in the JSON file.
- * IMPORTANT: Add proper admin authorization check before calling this.
+ * NOTE: This action itself doesn't have auth, relies on the calling context (page) to be protected.
  *
  * @param accessCode The code to deactivate.
  * @returns A promise resolving to { success: boolean, message: string }.
  */
 export async function deactivateAccessCodeAction(accessCode: string): Promise<{ success: boolean; message: string }> {
-    // --- TODO: Implement Admin Check ---
-    // const isAdmin = await checkAdminStatus();
-    // if (!isAdmin) {
-    //   console.warn(`Unauthorized attempt to deactivate code: ${accessCode}`);
-    //   return { success: false, message: 'Unauthorized: Admin privileges required.' };
-    // }
-    // --- End Admin Check ---
-
+    // The actual check happens on the page level now.
    if (!accessCode) {
        return { success: false, message: 'Access code is required.' };
    }
@@ -477,16 +484,16 @@ export async function deactivateAccessCodeAction(accessCode: string): Promise<{ 
    }
 }
 
-// --- Reactivate Code Action (Unchanged) ---
+/**
+ * Server action for Admins to reactivate an access code.
+ * Updates the code's status in the JSON file.
+ * NOTE: This action itself doesn't have auth, relies on the calling context (page) to be protected.
+ *
+ * @param accessCode The code to reactivate.
+ * @returns A promise resolving to { success: boolean, message: string }.
+ */
 export async function reactivateAccessCodeAction(accessCode: string): Promise<{ success: boolean; message: string }> {
-    // --- TODO: Implement Admin Check ---
-    // const isAdmin = await checkAdminStatus();
-    // if (!isAdmin) {
-    //   console.warn(`Unauthorized attempt to reactivate code: ${accessCode}`);
-    //   return { success: false, message: 'Unauthorized: Admin privileges required.' };
-    // }
-    // --- End Admin Check ---
-
+    // The actual check happens on the page level now.
     if (!accessCode) {
         return { success: false, message: 'Access code is required.' };
     }
@@ -504,7 +511,6 @@ export async function reactivateAccessCodeAction(accessCode: string): Promise<{ 
         const expiresAtDate = parseISO(codes[codeIndex].expiresAt);
         if (isBefore(expiresAtDate, now)) {
             // Allow reactivation even if expired, admin decision.
-            // return { success: false, message: 'Cannot reactivate an expired code.' };
             console.warn(`Reactivating expired code ${accessCode}. Expiry date: ${codes[codeIndex].expiresAt}`);
         }
 
