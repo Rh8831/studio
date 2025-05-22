@@ -1,62 +1,63 @@
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function PrivacyPage() {
   return (
-    <main className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center p-4 sm:p-8 lg:p-12">
+    <main className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center p-4 sm:p-8 lg:p-12 text-right" dir="rtl">
       <Card className="w-full max-w-3xl">
         <CardHeader>
-          <CardTitle className="text-2xl font-bold text-center">Privacy Policy</CardTitle>
+          <CardTitle className="text-2xl font-bold text-center">سیاست حفظ حریم خصوصی</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-muted-foreground">
           <p>
-            Your privacy is important to us. It is ControlD Manager's policy to respect your privacy regarding any information we may collect from you across our website.
+            حریم خصوصی شما برای ما مهم است. سیاست مدیر ControlD احترام به حریم خصوصی شما در مورد هرگونه اطلاعاتی است که ممکن است از طریق وب‌سایت خود از شما جمع‌آوری کنیم.
           </p>
-          <h3 className="font-semibold text-foreground pt-4">Information We Collect</h3>
-          {/* Removed Payment Submissions section */}
+          <h3 className="font-semibold text-foreground pt-4">اطلاعاتی که جمع‌آوری می‌کنیم</h3>
            <p>
-             <strong>Access Codes & IP Addresses:</strong> When you use an access code to authorize your IP, we store the code itself, its status (active/inactive), expiry date, validity period, associated administrative notes (if any), the IP address last authorized using that code, and the timestamp of the last authorization in our Firestore database. This information is necessary for the service to function correctly (validating codes, checking expiry, authorizing the IP via the ControlD API). We do not log your IP address beyond the currently authorized one linked to an active code.
+             <strong>کدهای دسترسی و آدرس‌های IP:</strong> هنگامی که از یک کد دسترسی برای تایید IP خود در یک دستگاه (پروفایل ISP) خاص استفاده می‌کنید، ما خود کد، وضعیت آن (فعال/غیرفعال)، تاریخ انقضا، یادداشت‌های مدیریتی مرتبط (در صورت وجود)، آدرس IP آخرین بار تایید شده با آن کد، شناسه دستگاه ControlD که IP روی آن تایید شده و زمان آخرین تایید را در فایل‌های JSON سمت سرور ذخیره می‌کنیم. این اطلاعات برای عملکرد صحیح سرویس (اعتبارسنجی کدها، بررسی انقضا، تایید IP از طریق API ControlD در دستگاه انتخاب شده) ضروری است. ما آدرس IP شما را فراتر از آدرس فعلی تایید شده مرتبط با یک کد فعال، ثبت نمی‌کنیم.
            </p>
            <p>
-             <strong>IP Address Detection:</strong> The homepage attempts to detect your current public IP address using a third-party service (e.g., `api.ipify.org`) to pre-fill the authorization field. This detected IP is used only for the immediate authorization process when you submit the form and is then stored alongside the access code record as the `authorizedIp`. We do not store a history of detected IPs separately.
+             <strong>تشخیص آدرس IP:</strong> صفحه اصلی سعی در تشخیص آدرس IP عمومی فعلی شما با استفاده از یک سرویس شخص ثالث (مانند `api.ipify.org`) برای پر کردن خودکار فیلد تایید دارد. این IP شناسایی شده فقط برای فرآیند تایید فوری هنگام ارسال فرم استفاده می‌شود و سپس در کنار رکورد کد دسترسی به عنوان `authorizedIp` ذخیره می‌شود. ما تاریخچه IPهای شناسایی شده را به طور جداگانه ذخیره نمی‌کنیم.
            </p>
           <p>
-            <strong>Usage Data:</strong> We may collect minimal, anonymized usage data (e.g., page visits, successful/failed authorizations) for analytical purposes to monitor service health and improve the user experience. We do not track your browsing activity through the DNS service itself; that is handled by ControlD according to their privacy policy.
+            <strong>داده‌های استفاده:</strong> ممکن است داده‌های استفاده حداقلی و ناشناس (مانند بازدید از صفحات، تاییدهای موفق/ناموفق) را برای اهداف تحلیلی جهت نظارت بر سلامت سرویس و بهبود تجربه کاربری جمع‌آوری کنیم. ما فعالیت مرور شما را از طریق خود سرویس DNS ردیابی نمی‌کنیم؛ این مورد توسط ControlD مطابق با سیاست حفظ حریم خصوصی آن‌ها انجام می‌شود.
           </p>
-           <h3 className="font-semibold text-foreground pt-4">How We Use Information</h3>
+           <h3 className="font-semibold text-foreground pt-4">چگونه از اطلاعات استفاده می‌کنیم</h3>
            <p>
-             We use the information we collect solely to:
-             <ul className="list-disc list-inside pl-4 mt-2">
-                 {/* Removed payment verification */}
-                 <li>Validate access codes provided by users.</li>
-                 <li>Check the status (active/inactive) and expiry date of access codes.</li>
-                 <li>Authorize the user's detected IP address with the ControlD API using our configured credentials.</li>
-                 <li>Store the authorized IP address and last authorization time against the access code record.</li>
-                 <li>Operate, maintain, and troubleshoot the authorization service.</li>
-                 <li>Allow administrators to generate, view, and manage access codes.</li>
-                 <li>Monitor anonymized usage patterns to improve the service.</li>
+             ما از اطلاعاتی که جمع‌آوری می‌کنیم صرفاً برای موارد زیر استفاده می‌کنیم:
+             <ul className="list-disc list-inside pr-4 mt-2">
+                 <li>اعتبارسنجی کدهای دسترسی ارائه شده توسط کاربران.</li>
+                 <li>بررسی وضعیت (فعال/غیرفعال) و تاریخ انقضای کدهای دسترسی.</li>
+                 <li>تایید آدرس IP شناسایی شده کاربر با API ControlD با استفاده از اطلاعات دستگاه (پروفایل ISP) انتخاب شده توسط کاربر و کلید API پیکربندی شده ما.</li>
+                 <li>ذخیره آدرس IP تایید شده، شناسه دستگاه مربوطه و زمان آخرین تایید در برابر رکورد کد دسترسی.</li>
+                 <li>بهره‌برداری، نگهداری و عیب‌یابی سرویس تایید.</li>
+                 <li>امکان تولید، مشاهده و مدیریت کدهای دسترسی و پیکربندی‌های دستگاه توسط مدیران.</li>
+                 <li>نظارت بر الگوهای استفاده ناشناس برای بهبود سرویس.</li>
              </ul>
            </p>
-          <h3 className="font-semibold text-foreground pt-4">Data Storage and Security</h3>
+          <h3 className="font-semibold text-foreground pt-4">ذخیره‌سازی و امنیت داده‌ها</h3>
           <p>
-            We use Google Cloud Firestore to store access code data. We implement reasonable security measures (including Firestore security rules) to protect your information, but no method of transmission or storage is 100% secure. Your interactions with the ControlD service itself are subject to ControlD's own security practices. Administrator access to the management dashboard should be properly secured.
+            ما از فایل‌های JSON ذخیره شده در سرور برای نگهداری داده‌های کد دسترسی و پیکربندی دستگاه استفاده می‌کنیم. ما اقدامات امنیتی معقولی (از جمله محدودیت دسترسی به سرور) را برای محافظت از اطلاعات شما اجرا می‌کنیم، اما هیچ روش انتقال یا ذخیره‌سازی 100% امن نیست. تعاملات شما با خود سرویس ControlD تابع شیوه‌های امنیتی ControlD است. دسترسی مدیر به داشبورد مدیریت باید به درستی ایمن شود.
           </p>
-           <h3 className="font-semibold text-foreground pt-4">Third-Party Services</h3>
+           <h3 className="font-semibold text-foreground pt-4">سرویس‌های شخص ثالث</h3>
            <p>
-             This service interacts with the ControlD API (<a href="https://controld.com" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">controld.com</a>). Your use of the ControlD service is subject to their terms and privacy policy. We also use Firebase/Google Cloud services for data storage and potentially IP detection (<a href="https://www.ipify.org" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">api.ipify.org</a> or similar).
+             این سرویس با API ControlD (<a href="https://controld.com" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">controld.com</a>) تعامل دارد. استفاده شما از سرویس ControlD تابع شرایط و سیاست حفظ حریم خصوصی آن‌ها است. ما همچنین ممکن است از سرویس‌هایی برای تشخیص IP (مانند <a href="https://www.ipify.org" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">api.ipify.org</a> یا مشابه) استفاده کنیم.
            </p>
-          <h3 className="font-semibold text-foreground pt-4">Your Rights</h3>
+          <h3 className="font-semibold text-foreground pt-4">حقوق شما</h3>
           <p>
-            As we do not require user accounts, your primary identifier within our system is the access code you use. If you have concerns about the data associated with your access code (e.g., the currently authorized IP), please contact the administrator or the entity from whom you obtained the code. We do not directly collect personal information like names or emails unless provided voluntarily in the 'notes' field by an administrator during code generation.
+            از آنجایی که ما نیازی به حساب کاربری نداریم، شناسه اصلی شما در سیستم ما کد دسترسی است که استفاده می‌کنید. اگر در مورد داده‌های مرتبط با کد دسترسی خود (مانند IP فعلی تایید شده یا دستگاه مرتبط) نگرانی دارید، لطفاً با مدیر یا نهادی که کد را از آن دریافت کرده‌اید تماس بگیرید. ما مستقیماً اطلاعات شخصی مانند نام یا ایمیل را جمع‌آوری نمی‌کنیم مگر اینکه به طور داوطلبانه در قسمت «یادداشت‌ها» توسط مدیر در حین تولید کد ارائه شود.
           </p>
-           <h3 className="font-semibold text-foreground pt-4">Changes to This Policy</h3>
+           <h3 className="font-semibold text-foreground pt-4">تغییرات در این سیاست</h3>
            <p>
-             We may update this privacy policy from time to time. We will notify you of any changes by posting the new privacy policy on this page.
+             ممکن است هر از گاهی این سیاست حفظ حریم خصوصی را به‌روز کنیم. ما شما را از هرگونه تغییر با ارسال سیاست حفظ حریم خصوصی جدید در این صفحه مطلع خواهیم کرد.
            </p>
           <p className="pt-4 text-sm">
-             Last updated: {new Date().toLocaleDateString()}
+             آخرین به‌روزرسانی: {new Date().toLocaleDateString('fa-IR')}
            </p>
         </CardContent>
       </Card>
     </main>
   );
 }
+
+    
