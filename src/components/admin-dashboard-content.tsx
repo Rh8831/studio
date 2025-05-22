@@ -1,7 +1,7 @@
 
 'use client';
 
-import type { AccessCodeData, DeviceConfig } from '@/app/actions';
+import type { AccessCodeData, DeviceConfig, AuthorizedIpInfo } from '@/app/actions';
 import { useEffect, useState, useTransition } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -43,7 +43,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power, Pencil, Trash2, AlertTriangle, CalendarPlus, Edit3, WifiOff, Server } from 'lucide-react';
+import { Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power, Pencil, Trash2, AlertTriangle, CalendarPlus, Edit3, WifiOff, Server, ListChecks } from 'lucide-react';
 import { formatDistanceToNow, format, isBefore, parseISO, isValid as isValidDate, formatISO } from 'date-fns';
 import {
     getAccessCodesAction,
@@ -59,19 +59,23 @@ import {
     updateDeviceConfigAction,
     deleteDeviceConfigAction,
 } from '@/app/actions';
+import { ScrollArea } from '@/components/ui/scroll-area';
+
 
 const ipAddressRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
 
 const generateCodeSchema = z.object({
   validityDays: z.coerce.number().min(0, { message: 'Validity must be 0 (unlimited) or more days.' }),
+  ipLimit: z.coerce.number().min(1, { message: 'IP limit must be at least 1.'}),
   notes: z.string().optional(),
 });
 
 const editCodeSchema = z.object({
   expiresAt: z.string().refine(val => {
-      if (val === '') return true; // Allow empty for unlimited
+      if (val === '') return true; 
       try { const date = parseISO(val); return isValidDate(date) && !isNaN(date.getTime()); } catch { return false; }
   }, { message: "Invalid date format. Use YYYY-MM-DDTHH:mm:ss.sssZ or empty for unlimited" }),
+  ipLimit: z.coerce.number().min(1, { message: 'IP limit must be at least 1.'}),
   notes: z.string().optional(),
 });
 
@@ -106,7 +110,7 @@ export default function AdminDashboardContent() {
   const [editingDevice, setEditingDevice] = useState<DeviceConfig | null>(null);
   const [deletingDevice, setDeletingDevice] = useState<DeviceConfig | null>(null);
 
-  const generateCodeForm = useForm<z.infer<typeof generateCodeSchema>>({ resolver: zodResolver(generateCodeSchema), defaultValues: { validityDays: 30, notes: '' } });
+  const generateCodeForm = useForm<z.infer<typeof generateCodeSchema>>({ resolver: zodResolver(generateCodeSchema), defaultValues: { validityDays: 30, ipLimit: 1, notes: '' } });
   const editCodeForm = useForm<z.infer<typeof editCodeSchema>>();
   const renewCodeForm = useForm<z.infer<typeof renewCodeSchema>>({ defaultValues: { renewalDays: 30 } });
   const deviceConfigForm = useForm<z.infer<typeof deviceConfigSchema>>();
@@ -128,13 +132,15 @@ export default function AdminDashboardContent() {
   const handleGenerateCode = async (values: z.infer<typeof generateCodeSchema>) => {
     startTransition(async () => {
         setGeneratedCode(null);
-        const result = await generateAccessCodeAction(values.validityDays, values.notes);
+        setProcessingId('generate');
+        const result = await generateAccessCodeAction(values.validityDays, values.ipLimit, values.notes);
         if (result.success && result.accessCode) {
             toast({ title: 'Success', description: result.message });
             setGeneratedCode(result.accessCode);
             generateCodeForm.reset();
             await fetchData();
         } else toast({ title: 'Error', description: result.message, variant: 'destructive' });
+        setProcessingId(null);
     });
   };
 
@@ -151,7 +157,11 @@ export default function AdminDashboardContent() {
 
   const handleOpenEditCodeModal = (code: AccessCodeData) => {
     setEditingCode(code);
-    editCodeForm.reset({ expiresAt: formatExpiryForInput(code.expiresAt), notes: code.notes || '' });
+    editCodeForm.reset({ 
+        expiresAt: formatExpiryForInput(code.expiresAt), 
+        ipLimit: code.ipLimit, 
+        notes: code.notes || '' 
+    });
     setIsEditCodeModalOpen(true);
   };
 
@@ -185,7 +195,7 @@ export default function AdminDashboardContent() {
     });
   };
 
-  const handleClearIp = async (codeId: string) => {
+  const handleClearAllIps = async (codeId: string) => {
     startTransition(async () => {
         setProcessingId(codeId);
         const result = await clearAuthorizedIpForCodeAction(codeId);
@@ -290,10 +300,13 @@ export default function AdminDashboardContent() {
                           {(loadingData || isPending) && accessCodes.length === 0 ? ( <div className="flex justify-center py-8"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
                          ) : accessCodes.length === 0 ? ( <p className="text-center text-muted-foreground py-8">No access codes found.</p>
                          ) : (
+                         <ScrollArea className="h-[600px] w-full"> {/* Added ScrollArea */}
                          <Table>
                              <TableHeader><TableRow>
-                                 <TableHead>Code</TableHead><TableHead>Status</TableHead><TableHead>Created</TableHead><TableHead>Expires</TableHead>
-                                 <TableHead>Authorized IP</TableHead><TableHead>On Device</TableHead><TableHead>Last Used/Mod.</TableHead>
+                                 <TableHead>Code</TableHead><TableHead>Status</TableHead><TableHead>IP Limit</TableHead>
+                                 <TableHead>Authorized IPs ({`IP (Device) - Since`})</TableHead>
+                                 <TableHead>Created</TableHead><TableHead>Expires</TableHead>
+                                 <TableHead>Last Used/Mod.</TableHead>
                                  <TableHead>Notes</TableHead><TableHead className="text-right">Actions</TableHead>
                              </TableRow></TableHeader>
                              <TableBody>
@@ -306,16 +319,28 @@ export default function AdminDashboardContent() {
                                          <TableRow key={code.id} className={isProcessingThis ? 'opacity-50 pointer-events-none' : ''}>
                                              <TableCell className="font-mono"><span className="cursor-pointer flex items-center" onClick={() => copyToClipboard(code.code)}>{code.code} <Copy className="ml-1 h-3 w-3 text-muted-foreground"/></span></TableCell>
                                              <TableCell><Badge variant={isActiveAndNotExpired ? 'default' : (isExpired ? 'destructive' : 'secondary')}>{isActiveAndNotExpired ? 'Active' : (isExpired ? 'Expired' : 'Inactive')}</Badge></TableCell>
+                                             <TableCell className="text-center">{code.authorizedIps.length} / {code.ipLimit}</TableCell>
+                                             <TableCell className="text-xs max-w-[300px]">
+                                                {code.authorizedIps.length > 0 ? (
+                                                    <ScrollArea className="h-[60px] pr-2">
+                                                    <ul className="list-none p-0 m-0 space-y-1">
+                                                        {code.authorizedIps.slice().sort((a,b) => new Date(b.authorizedAt).getTime() - new Date(a.authorizedAt).getTime()).map(authIp => ( // Sort newest first for display
+                                                            <li key={authIp.ip + authIp.deviceId} className="font-mono truncate" title={`${authIp.ip} on ${getDeviceName(authIp.deviceId)} (Authorized: ${formatTimestamp(authIp.authorizedAt)})`}>
+                                                                {authIp.ip} ({getDeviceName(authIp.deviceId).substring(0,15)+(getDeviceName(authIp.deviceId).length > 15 ? '...' : '')})
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                    </ScrollArea>
+                                                ) : '-'}
+                                             </TableCell>
                                              <TableCell className="whitespace-nowrap text-xs" title={formatTimestamp(code.createdAt)}>{formatRelativeTimestamp(code.createdAt)}</TableCell>
                                              <TableCell className="whitespace-nowrap text-xs" title={formatTimestamp(code.expiresAt)}>{code.expiresAt ? formatRelativeTimestamp(code.expiresAt) : 'Never'}{isExpired && <span className="text-destructive ml-1">(Expired)</span>}</TableCell>
-                                             <TableCell className="font-mono text-xs">{code.authorizedIp || '-'}</TableCell>
-                                             <TableCell className="text-xs">{getDeviceName(code.authorizedOnDeviceId)}</TableCell>
                                              <TableCell className="whitespace-nowrap text-xs" title={formatTimestamp(code.lastAuthorizedAt)}>{formatRelativeTimestamp(code.lastAuthorizedAt)}</TableCell>
                                              <TableCell className="max-w-[150px] truncate text-xs" title={code.notes || undefined}>{code.notes || '-'}</TableCell>
                                              <TableCell className="text-right space-x-1 whitespace-nowrap">
                                                   <Button variant="ghost" size="icon" className="h-6 w-6 text-blue-600" onClick={() => handleOpenRenewModal(code)} disabled={isProcessingThis || isPending} title="Renew Code"><CalendarPlus className="h-4 w-4" /></Button>
                                                   <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground" onClick={() => handleOpenEditCodeModal(code)} disabled={isProcessingThis || isPending} title="Edit Code"><Pencil className="h-4 w-4" /></Button>
-                                                  {code.authorizedIp && <Button variant="ghost" size="icon" className="h-6 w-6 text-orange-500" onClick={() => handleClearIp(code.id)} disabled={isProcessingThis || isPending} title="Clear Authorized IP"><WifiOff className="h-4 w-4" /></Button>}
+                                                  {code.authorizedIps.length > 0 && <Button variant="ghost" size="icon" className="h-6 w-6 text-orange-500" onClick={() => handleClearAllIps(code.id)} disabled={isProcessingThis || isPending} title="Clear All Authorized IPs"><WifiOff className="h-4 w-4" /></Button>}
                                                   <Button variant="ghost" size="icon" className={`h-6 w-6 ${code.isActive && !isExpired ? 'text-red-600' : 'text-green-600'}`} onClick={() => handleToggleCodeStatus(code)} disabled={isProcessingThis || isPending} title={code.isActive ? "Deactivate" : "Reactivate"}>{code.isActive && !isExpired ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}</Button>
                                                   <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" disabled={isProcessingThis || isPending} title="Delete Code" onClick={() => setDeletingCode(code)}><Trash2 className="h-4 w-4" /></Button></AlertDialogTrigger></AlertDialog>
                                              </TableCell>
@@ -324,6 +349,7 @@ export default function AdminDashboardContent() {
                                  })}
                              </TableBody>
                          </Table>
+                         </ScrollArea> 
                           )}
                      </CardContent>
                  </Card>
@@ -334,9 +360,10 @@ export default function AdminDashboardContent() {
                     <CardHeader><CardTitle>Generate New Access Code</CardTitle><CardDescription>Create a new, active code.</CardDescription></CardHeader>
                     <CardContent>
                          <Form {...generateCodeForm}><form onSubmit={generateCodeForm.handleSubmit(handleGenerateCode)} className="space-y-6">
-                            <FormField control={generateCodeForm.control} name="validityDays" render={({ field }) => ( <FormItem><FormLabel>Validity (Days)</FormLabel><FormControl><Input type="number" min="0" {...field} disabled={isPending} /></FormControl><p className="text-xs text-muted-foreground">0 for unlimited.</p><FormMessage /></FormItem> )} />
+                            <FormField control={generateCodeForm.control} name="validityDays" render={({ field }) => ( <FormItem><FormLabel>Validity (Days)</FormLabel><FormControl><Input type="number" min="0" {...field} disabled={isPending} /></FormControl><FormDescription>0 for unlimited.</FormDescription><FormMessage /></FormItem> )} />
+                            <FormField control={generateCodeForm.control} name="ipLimit" render={({ field }) => ( <FormItem><FormLabel>Max Authorized IPs</FormLabel><FormControl><Input type="number" min="1" {...field} disabled={isPending} /></FormControl><FormDescription>Number of simultaneous IPs allowed.</FormDescription><FormMessage /></FormItem> )} />
                             <FormField control={generateCodeForm.control} name="notes" render={({ field }) => ( <FormItem><FormLabel>Notes (Optional)</FormLabel><FormControl><Textarea placeholder="e.g., User reference" {...field} rows={3} disabled={isPending} /></FormControl><FormMessage /></FormItem> )} />
-                            <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isPending}>{isPending && processingId !== 'generate' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlusCircle className="mr-2 h-4 w-4" />} Generate Code</Button>
+                            <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isPending || processingId === 'generate'}>{isPending && processingId === 'generate' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlusCircle className="mr-2 h-4 w-4" />} Generate Code</Button>
                          </form></Form>
                          {generatedCode && ( <div className="mt-6 p-4 border rounded-md bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-700">
                             <p className="text-sm font-medium text-green-800 dark:text-green-200">Generated Active Code:</p>
@@ -383,9 +410,10 @@ export default function AdminDashboardContent() {
 
          <Dialog open={isEditCodeModalOpen} onOpenChange={(isOpen) => { if (!isPending) { setIsEditCodeModalOpen(isOpen); if (!isOpen) setEditingCode(null); }}}>
             <DialogContent className="sm:max-w-[425px]">
-                 <DialogHeader><DialogTitle>Edit Code: {editingCode?.code}</DialogTitle><DialogDescription>Modify expiry and notes. Click save.</DialogDescription></DialogHeader>
+                 <DialogHeader><DialogTitle>Edit Code: {editingCode?.code}</DialogTitle><DialogDescription>Modify expiry, IP limit, and notes. Click save.</DialogDescription></DialogHeader>
                 {editingCode && ( <Form {...editCodeForm}><form onSubmit={editCodeForm.handleSubmit(handleUpdateCode)} className="grid gap-4 py-4">
                     <FormField control={editCodeForm.control} name="expiresAt" render={({ field }) => ( <FormItem><FormLabel>Expires At</FormLabel><FormControl><Input type="text" placeholder="YYYY-MM-DDTHH:mm:ss.sssZ or empty" {...field} disabled={isPending} /></FormControl><FormDescription>Leave empty for unlimited.</FormDescription><FormMessage /></FormItem> )}/>
+                    <FormField control={editCodeForm.control} name="ipLimit" render={({ field }) => ( <FormItem><FormLabel>Max Authorized IPs</FormLabel><FormControl><Input type="number" min="1" {...field} disabled={isPending} /></FormControl><FormDescription>Number of simultaneous IPs allowed.</FormDescription><FormMessage /></FormItem> )} />
                     <FormField control={editCodeForm.control} name="notes" render={({ field }) => ( <FormItem><FormLabel>Notes</FormLabel><FormControl><Textarea placeholder="Admin notes..." {...field} rows={3} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
                     <DialogFooter><DialogClose asChild><Button type="button" variant="outline" disabled={isPending}>Cancel</Button></DialogClose><Button type="submit" disabled={isPending}>{isPending && processingId === editingCode.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Save</Button></DialogFooter>
                 </form></Form> )}
@@ -405,7 +433,7 @@ export default function AdminDashboardContent() {
          <AlertDialog open={!!deletingCode} onOpenChange={(isOpen) => { if (!isPending) setDeletingCode(isOpen ? deletingCode : null); }}>
             <AlertDialogContent>
                 <AlertDialogHeader><AlertDialogTitle className="flex items-center"><AlertTriangle className="text-destructive mr-2 h-5 w-5" />Confirm Deletion</AlertDialogTitle>
-                    <AlertDialogDescription>Delete code <span className="font-bold">{deletingCode?.code}</span>? Authorized IP (if any) will be removed from ControlD. This action cannot be undone.</AlertDialogDescription>
+                    <AlertDialogDescription>Delete code <span className="font-bold">{deletingCode?.code}</span>? All its authorized IPs will be removed from ControlD. This action cannot be undone.</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter><AlertDialogCancel onClick={() => setDeletingCode(null)} disabled={isPending}>Cancel</AlertDialogCancel>
                     <AlertDialogAction className="bg-destructive hover:bg-destructive/90" onClick={handleDeleteCodeConfirmation} disabled={isPending}>{isPending && processingId === deletingCode?.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Delete Code</AlertDialogAction>
@@ -431,7 +459,7 @@ export default function AdminDashboardContent() {
         <AlertDialog open={!!deletingDevice} onOpenChange={(isOpen) => { if (!isPending) setDeletingDevice(isOpen ? deletingDevice : null); }}>
             <AlertDialogContent>
                 <AlertDialogHeader><AlertDialogTitle className="flex items-center"><AlertTriangle className="text-destructive mr-2 h-5 w-5" />Confirm Device Deletion</AlertDialogTitle>
-                    <AlertDialogDescription>Delete device configuration "<span className="font-bold">{deletingDevice?.name}</span>" (ID: {deletingDevice?.deviceId})? This action cannot be undone. Ensure no access codes rely on this device. This will NOT remove any IPs authorized to this device from ControlD.</AlertDialogDescription>
+                    <AlertDialogDescription>Delete device configuration "<span className="font-bold">{deletingDevice?.name}</span>" (ID: {deletingDevice?.deviceId})? This action cannot be undone. Ensure no access codes rely on this device for active IP authorizations.</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter><AlertDialogCancel onClick={() => setDeletingDevice(null)} disabled={isPending}>Cancel</AlertDialogCancel><AlertDialogAction className="bg-destructive hover:bg-destructive/90" onClick={handleDeleteDeviceConfirmation} disabled={isPending}>{isPending && processingId === deletingDevice?.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Yes, Delete Device Config</AlertDialogAction></AlertDialogFooter>
             </AlertDialogContent>
@@ -439,3 +467,6 @@ export default function AdminDashboardContent() {
      </main>
   );
 }
+
+
+    
