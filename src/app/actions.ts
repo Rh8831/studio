@@ -11,6 +11,8 @@ const ACCESS_CODES_DATA_FILE_PATH = path.resolve(process.cwd(), 'data', 'accessC
 const DEVICES_DATA_FILE_PATH = path.resolve(process.cwd(), 'data', 'devices.json');
 const ADMINISTRATORS_DATA_FILE_PATH = path.resolve(process.cwd(), 'data', 'administrators.json');
 const CONTROLD_API_URL = "https://api.controld.com/access";
+const SUDO_ADMIN_ID_INTERNAL = 'sudo_env_admin';
+
 
 // --- Interfaces ---
 export interface AuthorizationResult {
@@ -50,7 +52,7 @@ export interface AccessCodeData {
 }
 
 export interface AdministratorData {
-    id: string; // UUID
+    id: string; // UUID or SUDO_ADMIN_ID_INTERNAL
     username: string;
     password?: string; // Plain text for now - TODO: Implement proper hashing
     role: 'sudo_env' | 'admin'; 
@@ -256,7 +258,7 @@ async function readAccessCodes(): Promise<AccessCodeData[]> {
           authorizedIps: migratedAuthorizedIps,
           lastAuthorizedAt: lastAuthorizedAtISO,
           notes: code.notes || '',
-          generatedByAdminId: code.generatedByAdminId || 'sudo_env', 
+          generatedByAdminId: code.generatedByAdminId || SUDO_ADMIN_ID_INTERNAL, 
        };
     });
   } catch (error: any) {
@@ -412,7 +414,7 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
      const codeData = codes[codeIndex];
 
      // Check if the generating admin's account is active
-     if (codeData.generatedByAdminId !== 'sudo_env') {
+     if (codeData.generatedByAdminId !== SUDO_ADMIN_ID_INTERNAL) { // Check only for non-sudo admins
         const admins = await readAdministrators();
         const generatingAdmin = admins.find(a => a.id === codeData.generatedByAdminId);
         if (!generatingAdmin || !generatingAdmin.isActive) {
@@ -660,7 +662,7 @@ export async function verifyAdminCredentials(username?: string, password?: strin
             success: true,
             message: 'Sudo login successful.',
             admin: { 
-                id: 'sudo_env_admin', 
+                id: SUDO_ADMIN_ID_INTERNAL, 
                 username: sudoUsername,
                 role: 'sudo_env',
                 maxAuthorizedIpsQuota: null, 
@@ -792,7 +794,7 @@ export async function updateAdministratorAction(
         return { success: false, message: 'Unauthorized: Only sudo admins can update administrators.' };
     }
     if (!adminIdToUpdate) return { success: false, message: 'Administrator ID is required.' };
-    if (adminIdToUpdate === 'sudo_env_admin') return { success: false, message: 'Sudo admin (.env) cannot be modified via this interface.'};
+    if (adminIdToUpdate === SUDO_ADMIN_ID_INTERNAL) return { success: false, message: 'Sudo admin (.env) cannot be modified via this interface.'};
 
     if (updates.maxAuthorizedIpsQuota !== undefined && updates.maxAuthorizedIpsQuota !== null && updates.maxAuthorizedIpsQuota < 0) {
         return { success: false, message: 'IP Quota limits cannot be negative.' };
@@ -911,7 +913,7 @@ export async function deleteAdministratorAction(actingAdmin: AdminSessionData, a
         return { success: false, message: 'Unauthorized: Only sudo admins can delete administrators.' };
     }
     if (!adminIdToDelete) return { success: false, message: 'Administrator ID required.' };
-    if (adminIdToDelete === 'sudo_env_admin') return { success: false, message: 'Sudo admin (.env) cannot be deleted.'};
+    if (adminIdToDelete === SUDO_ADMIN_ID_INTERNAL) return { success: false, message: 'Sudo admin (.env) cannot be deleted.'};
 
     try {
         let admins = await readAdministrators();
@@ -1205,9 +1207,9 @@ export async function updateAccessCodeAction(
 
         if (ipLimitDelta !== 0 && actingAdmin.role === 'admin') {
             let admins = await readAdministrators();
-            const adminIndex = admins.findIndex(a => a.id === actingAdmin.id);
-            if (adminIndex !== -1) {
-                admins[adminIndex].currentAuthorizedIpsAllocated += ipLimitDelta;
+            const adminIndexToUpdate = admins.findIndex(a => a.id === actingAdmin.id);
+            if (adminIndexToUpdate !== -1) {
+                admins[adminIndexToUpdate].currentAuthorizedIpsAllocated += ipLimitDelta;
                 await writeAdministrators(admins);
             }
         }
@@ -1367,7 +1369,7 @@ export async function deleteAccessCodeAction(actingAdmin: AdminSessionData | nul
         }
 
         const generatingAdminId = codeToDelete.generatedByAdminId;
-        if (generatingAdminId !== 'sudo_env') {
+        if (generatingAdminId !== SUDO_ADMIN_ID_INTERNAL) {
             let admins = await readAdministrators();
             const adminIdx = admins.findIndex(a => a.id === generatingAdminId);
             if (adminIdx !== -1 && admins[adminIdx].role === 'admin') { 
@@ -1470,5 +1472,6 @@ export async function recalculateAdminUsage(adminId: string): Promise<{ success:
     }
 
     const { password, ...sessionData } = adminToUpdate; 
-    return { success: true, admin: sessionData as AdminSessionData };
+    return { success: true, admin: sessionData as AdminSessionData, message: "Admin usage recalculated." };
 }
+
