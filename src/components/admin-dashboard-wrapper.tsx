@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -7,10 +8,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ShieldAlert, KeyRound, Loader2 } from 'lucide-react';
-import { verifyAdminCredentials, type AdminSessionData } from '@/app/actions';
+import { verifyAdminCredentials, type AdminSessionData } from '@/app/actions'; // AdminSessionData
 import AdminDashboardContent from './admin-dashboard-content';
 
-const ADMIN_SESSION_KEY = 'admin_session_data';
+const ADMIN_SESSION_KEY = 'admin_session_data_v2'; // Changed key to avoid conflicts with old structure
 
 export default function AdminDashboardWrapper() {
   const [loggedInAdmin, setLoggedInAdmin] = useState<AdminSessionData | null>(null);
@@ -41,6 +42,15 @@ export default function AdminDashboardWrapper() {
     setIsLoadingSession(false);
   }, []);
 
+  const updateAdminSession = (updatedAdminData: AdminSessionData) => {
+    setLoggedInAdmin(updatedAdminData);
+     try {
+          localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(updatedAdminData));
+      } catch (e) {
+          console.error("Error updating admin session in localStorage:", e);
+      }
+  };
+
 
   const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -48,12 +58,10 @@ export default function AdminDashboardWrapper() {
     setIsChecking(true);
     const result = await verifyAdminCredentials(username, password);
     if (result.success && result.admin) {
-      const sessionData: AdminSessionData = { ...result.admin };
-      delete sessionData.password; // Ensure password is not in session data
-
-      setLoggedInAdmin(sessionData);
+      // result.admin is already AdminSessionData (password omitted by server action)
+      setLoggedInAdmin(result.admin);
       try {
-          localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(sessionData));
+          localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(result.admin));
       } catch (e) {
           console.error("Error saving admin session to localStorage:", e);
           // Proceed without localStorage if it fails
@@ -84,7 +92,7 @@ export default function AdminDashboardWrapper() {
 
 
   if (loggedInAdmin) {
-    return <AdminDashboardContent loggedInAdmin={loggedInAdmin} onLogout={handleLogout} />;
+    return <AdminDashboardContent loggedInAdmin={loggedInAdmin} onLogout={handleLogout} onSessionUpdate={updateAdminSession} />;
   }
 
   return (
@@ -139,3 +147,4 @@ export default function AdminDashboardWrapper() {
     </main>
   );
 }
+
