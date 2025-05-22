@@ -1,21 +1,20 @@
+
 'use client';
 
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
-import { Menu, ShieldCheck, KeyRound } from 'lucide-react'; // Removed Settings
+import { Menu, ShieldCheck, KeyRound } from 'lucide-react';
 import { ModeToggle } from './mode-toggle';
 
 export function Navigation() {
-  // Admin link is removed. Access is via the secret path directly.
   const navLinks = [
     { href: '/', label: 'Home / Activate' },
-    // { href: `/${process.env.NEXT_PUBLIC_ADMIN_ROUTE_SECRET}`, label: 'Admin' }, // Removed dynamic link too for security
   ];
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container flex h-16 items-center justify-between px-4 md:px-6">
+      <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-6"> {/* Added mx-auto */}
         <Link href="/" className="flex items-center gap-2 font-semibold text-foreground">
           <ShieldCheck className="h-6 w-6 text-accent" />
           <span>ControlD Manager</span>
@@ -53,7 +52,6 @@ export function Navigation() {
                             href={link.href}
                             className="flex items-center gap-4 px-2.5 text-muted-foreground hover:text-foreground"
                              onClick={() => {
-                               // Close sheet on navigation
                                 const closeButton = document.querySelector('[data-radix-dialog-close]');
                                 if (closeButton instanceof HTMLElement) {
                                   closeButton.click();
@@ -61,7 +59,6 @@ export function Navigation() {
                               }}
                         >
                             {link.href === '/' && <KeyRound className="h-5 w-5" />}
-                            {/* {link.href.includes(process.env.NEXT_PUBLIC_ADMIN_ROUTE_SECRET || 'fallback-admin') && <Settings className="h-5 w-5" />} Removed */}
                             {link.label}
                         </Link>
                         ))}

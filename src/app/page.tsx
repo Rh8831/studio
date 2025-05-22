@@ -82,7 +82,6 @@ export default function Home() {
                 if (result.dnsServers && result.dnsServers.length > 0) {
                     setDnsServers(result.dnsServers);
                 } else {
-                    // This case should ideally not happen if DNS is mandatory for device config
                     const selectedDevice = deviceConfigs.find(d => d.deviceId === selectedDeviceId);
                     const deviceName = selectedDevice ? selectedDevice.name : 'selected device';
                     setDnsServers(null); 
@@ -102,7 +101,7 @@ export default function Home() {
   return (
     <div className="flex flex-col min-h-screen">
       <section className="w-full py-12 md:py-24 lg:py-32 xl:py-48 bg-gradient-to-br from-background to-secondary">
-        <div className="container px-4 md:px-6">
+        <div className="container mx-auto px-4 md:px-6"> {/* Added mx-auto */}
           <div className="grid gap-6 lg:grid-cols-[1fr_400px] lg:gap-12 xl:grid-cols-[1fr_600px]">
              <Image
               src="https://deerdesigner.com/wp-content/uploads/Image-1_1200x790-25.png"
@@ -140,7 +139,7 @@ export default function Home() {
       </section>
 
         <section id="activate" className="w-full py-12 md:py-24 lg:py-32 bg-background border-t">
-            <div className="container px-4 md:px-6 max-w-2xl mx-auto">
+            <div className="container mx-auto px-4 md:px-6 max-w-2xl"> {/* mx-auto was already here, max-w-2xl ensures it's not full container width */}
             <div className="flex flex-col items-center justify-center space-y-4 text-center mb-12">
                 <KeyRound className="h-12 w-12 text-accent" />
                 <h2 className="text-3xl font-bold tracking-tighter sm:text-4xl text-foreground">Activate Your Service</h2>
@@ -207,7 +206,7 @@ export default function Home() {
         </section>
 
       <section id="features" className="w-full py-12 md:py-24 lg:py-32 bg-secondary/50">
-        <div className="container px-4 md:px-6 text-center">
+        <div className="container mx-auto px-4 md:px-6 text-center"> {/* Added mx-auto */}
           <div className="flex flex-col items-center justify-center space-y-4 mb-12">
             <div className="space-y-2"><div className="inline-block rounded-lg bg-secondary px-3 py-1 text-sm text-secondary-foreground">Key Features</div>
               <h2 className="text-3xl font-bold tracking-tighter sm:text-5xl text-foreground">Why Choose ControlD?</h2>
@@ -225,12 +224,14 @@ export default function Home() {
         </div>
       </section>
 
-       <footer className="flex flex-col gap-2 sm:flex-row py-6 w-full shrink-0 items-center px-4 md:px-6 border-t bg-background">
-        <p className="text-xs text-muted-foreground">&copy; {new Date().toLocaleDateString('en-US')} ControlD Manager. All rights reserved.</p>
-        <nav className="sm:ml-auto flex gap-4 sm:gap-6">
-          <Link href="/terms" className="text-xs hover:underline underline-offset-4 text-muted-foreground">Terms of Service</Link>
-          <Link href="/privacy" className="text-xs hover:underline underline-offset-4 text-muted-foreground">Privacy Policy</Link>
-        </nav>
+       <footer className="flex flex-col gap-2 sm:flex-row py-6 w-full shrink-0 items-center border-t bg-background">
+        <div className="container mx-auto px-4 md:px-6 flex flex-col sm:flex-row items-center justify-between"> {/* Added container mx-auto and justify-between */}
+            <p className="text-xs text-muted-foreground">&copy; {new Date().toLocaleDateString('en-US')} ControlD Manager. All rights reserved.</p>
+            <nav className="flex gap-4 sm:gap-6"> {/* Removed sm:ml-auto as justify-between on parent handles spacing */}
+            <Link href="/terms" className="text-xs hover:underline underline-offset-4 text-muted-foreground">Terms of Service</Link>
+            <Link href="/privacy" className="text-xs hover:underline underline-offset-4 text-muted-foreground">Privacy Policy</Link>
+            </nav>
+        </div>
       </footer>
     </div>
   );

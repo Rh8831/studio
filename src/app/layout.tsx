@@ -28,7 +28,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" dir="ltr" suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+      <body className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased flex flex-col min-h-screen`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="system"
@@ -36,9 +36,9 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <Navigation />
-          <div className="pt-16">
-              {children}
-          </div>
+          <main className="flex-grow pt-16">
+            {children}
+          </main>
           <Toaster />
         </ThemeProvider>
       </body>
