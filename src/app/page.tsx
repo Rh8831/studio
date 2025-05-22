@@ -82,9 +82,11 @@ export default function Home() {
                 if (result.dnsServers && result.dnsServers.length > 0) {
                     setDnsServers(result.dnsServers);
                 } else {
-                    const selectedDeviceName = deviceConfigs.find(d => d.deviceId === selectedDeviceId)?.name || 'selected device';
+                    // This case should ideally not happen if DNS is mandatory for device config
+                    const selectedDevice = deviceConfigs.find(d => d.deviceId === selectedDeviceId);
+                    const deviceName = selectedDevice ? selectedDevice.name : 'selected device';
                     setDnsServers(null); 
-                    toast({ title: 'Success (No DNS)', description: `IP ${ipToAuthorize} authorized, but no DNS configured for device ${selectedDeviceName}.`, variant: 'warning' });
+                    toast({ title: 'Success (DNS Info Missing)', description: `IP ${ipToAuthorize} authorized for ${deviceName}, but DNS server info for this device is incomplete. Contact admin.`, variant: 'warning' });
                 }
                 toast({ title: 'Success!', description: result.message || `IP address ${ipToAuthorize} authorized successfully.` });
             } else {
@@ -103,12 +105,11 @@ export default function Home() {
         <div className="container px-4 md:px-6">
           <div className="grid gap-6 lg:grid-cols-[1fr_400px] lg:gap-12 xl:grid-cols-[1fr_600px]">
              <Image
-              src="https://placehold.co/600x400.png"
+              src="https://deerdesigner.com/wp-content/uploads/Image-1_1200x790-25.png"
               alt="Secure Internet Experience"
               width={600}
               height={400}
               className="mx-auto aspect-video overflow-hidden rounded-xl object-cover sm:w-full lg:order-last lg:aspect-square shadow-lg"
-              data-ai-hint="network security"
               priority
             />
             <div className="flex flex-col justify-center space-y-4">
@@ -225,7 +226,7 @@ export default function Home() {
       </section>
 
        <footer className="flex flex-col gap-2 sm:flex-row py-6 w-full shrink-0 items-center px-4 md:px-6 border-t bg-background">
-        <p className="text-xs text-muted-foreground">&copy; {new Date().getFullYear()} ControlD Manager. All rights reserved.</p>
+        <p className="text-xs text-muted-foreground">&copy; {new Date().toLocaleDateString('en-US')} ControlD Manager. All rights reserved.</p>
         <nav className="sm:ml-auto flex gap-4 sm:gap-6">
           <Link href="/terms" className="text-xs hover:underline underline-offset-4 text-muted-foreground">Terms of Service</Link>
           <Link href="/privacy" className="text-xs hover:underline underline-offset-4 text-muted-foreground">Privacy Policy</Link>
