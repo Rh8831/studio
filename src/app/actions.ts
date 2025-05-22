@@ -2,7 +2,7 @@
 'use server';
 
 import { v4 as uuidv4 } from 'uuid';
-import { addDays, isBefore, parseISO, isValid as isValidDate, formatISO, isFuture } from 'date-fns';
+import { isBefore, parseISO, isValid as isValidDate, formatISO, isFuture } from 'date-fns'; // Removed addDays, using manual date manipulation
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -117,7 +117,7 @@ async function readAccessCodes(): Promise<AccessCodeData[]> {
         try {
             const parsedExpiresAt = parseISO(code.expiresAt);
             if (isValidDate(parsedExpiresAt) && !isNaN(parsedExpiresAt.getTime())) expiresAtISO = parsedExpiresAt.toISOString();
-            else if (code.expiresAt !== "") expiresAtISO = new Date(0).toISOString();
+            else if (code.expiresAt !== "") expiresAtISO = new Date(0).toISOString(); // Invalid but not empty, mark as epoch
         } catch {}
       }
 
@@ -134,13 +134,13 @@ async function readAccessCodes(): Promise<AccessCodeData[]> {
            migratedAuthorizedIps = code.authorizedIps.map((authIp: any) => ({
                ip: authIp.ip || '',
                deviceId: authIp.deviceId || '',
-               authorizedAt: authIp.authorizedAt || new Date(0).toISOString(),
+               authorizedAt: (authIp.authorizedAt && isValidDate(parseISO(authIp.authorizedAt))) ? parseISO(authIp.authorizedAt).toISOString() : new Date(0).toISOString(),
            })).filter(aip => aip.ip && aip.deviceId);
-       } else if (code.authorizedIp && code.authorizedOnDeviceId) { // Migration from old single IP structure
+       } else if (typeof code.authorizedIp === 'string' && typeof code.authorizedOnDeviceId === 'string') { // Migration from old single IP structure
             migratedAuthorizedIps.push({
                 ip: code.authorizedIp,
                 deviceId: code.authorizedOnDeviceId,
-                authorizedAt: lastAuthorizedAtISO || createdAtISO,
+                authorizedAt: lastAuthorizedAtISO || createdAtISO, // Best guess for migration
             });
        }
 
@@ -188,10 +188,12 @@ function generateAccessCode(): string {
 
 function calculateExpiryDate(days: number): string {
     if (days <= 0) return ""; // Empty string for unlimited
+    const now = new Date();
+    now.setDate(now.getDate() + days);
     try {
-        return formatISO(addDays(new Date(), days));
+        return formatISO(now);
     } catch (error) {
-        console.error("Error calculating expiry date:", error);
+        console.error("Error calculating expiry date with formatISO:", error);
         return new Date(0).toISOString(); // Fallback, should not happen
     }
 }
@@ -313,18 +315,19 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
          } catch { /* ignore parsing error, proceed */ }
      }
 
-     // Sort authorizedIps by authorizedAt to easily find the oldest
+     // Sort authorizedIps by authorizedAt to easily find the oldest for FIFO removal
      codeData.authorizedIps.sort((a, b) => new Date(a.authorizedAt).getTime() - new Date(b.authorizedAt).getTime());
 
      const existingAuthIndex = codeData.authorizedIps.findIndex(auth => auth.ip === newIpAddress);
      let messageForUser = `IP ${newIpAddress} authorized on device ${targetDevice.name}.`;
+     const nowISO = formatISO(new Date());
 
      if (existingAuthIndex !== -1) {
          const existingAuth = codeData.authorizedIps[existingAuthIndex];
          if (existingAuth.deviceId === targetDeviceId) {
-             // IP already authorized on the target device, refresh it
-             existingAuth.authorizedAt = formatISO(new Date());
-             const refreshResult = await authorizeIpAction(newIpAddress, targetDeviceId);
+             // IP already authorized on the target device, refresh it (update timestamp)
+             existingAuth.authorizedAt = nowISO;
+             const refreshResult = await authorizeIpAction(newIpAddress, targetDeviceId); // Re-auth with ControlD
              if (!refreshResult.success) return { success: false, message: `ControlD re-authorization failed: ${refreshResult.message}` };
              messageForUser = `IP ${newIpAddress} re-authorized on device ${targetDevice.name}.`;
          } else {
@@ -334,31 +337,32 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
              
              codeData.authorizedIps.splice(existingAuthIndex, 1); // Remove old entry
 
-             // Now authorize on new device (logic will flow to add new entry)
+             // Now authorize on new device (logic will flow to add new entry below)
              const authorizeNewResult = await authorizeIpAction(newIpAddress, targetDeviceId);
              if (!authorizeNewResult.success) return { success: false, message: `ControlD authorization failed for new device: ${authorizeNewResult.message}` };
              
-             codeData.authorizedIps.push({ ip: newIpAddress, deviceId: targetDeviceId, authorizedAt: formatISO(new Date()) });
+             codeData.authorizedIps.push({ ip: newIpAddress, deviceId: targetDeviceId, authorizedAt: nowISO });
              messageForUser = `IP ${newIpAddress} moved to device ${targetDevice.name}.`;
          }
      } else {
-         // New IP for this code
+         // New IP for this code, check limit
          if (codeData.authorizedIps.length >= codeData.ipLimit) {
-             const oldestAuth = codeData.authorizedIps.shift(); // Remove oldest
+             const oldestAuth = codeData.authorizedIps.shift(); // Remove oldest (FIFO)
              if (oldestAuth) {
                  const deleteOldestResult = await deleteIpAction(oldestAuth.ip, oldestAuth.deviceId);
                  if (!deleteOldestResult.success) console.warn(`Failed to delete oldest IP ${oldestAuth.ip} from device ${oldestAuth.deviceId}: ${deleteOldestResult.message}`);
-                 messageForUser = `IP ${newIpAddress} authorized on ${targetDevice.name}. Oldest IP ${oldestAuth.ip} removed due to limit.`;
+                 messageForUser = `IP ${newIpAddress} authorized on ${targetDevice.name}. Oldest IP ${oldestAuth.ip} on ${oldestAuth.deviceId} removed due to limit.`;
              }
          }
+         // Authorize the new IP with ControlD
          const authorizeResult = await authorizeIpAction(newIpAddress, targetDeviceId);
          if (!authorizeResult.success) return { success: false, message: `ControlD authorization failed: ${authorizeResult.message}` };
-         codeData.authorizedIps.push({ ip: newIpAddress, deviceId: targetDeviceId, authorizedAt: formatISO(new Date()) });
+         codeData.authorizedIps.push({ ip: newIpAddress, deviceId: targetDeviceId, authorizedAt: nowISO });
      }
      
-     // Ensure list is sorted by authorizedAt, newest last, for consistent display or future logic
+     // Ensure list is sorted by authorizedAt (oldest first) for consistent FIFO removal next time
      codeData.authorizedIps.sort((a, b) => new Date(a.authorizedAt).getTime() - new Date(b.authorizedAt).getTime());
-     try { codeData.lastAuthorizedAt = formatISO(new Date()); } catch { codeData.lastAuthorizedAt = null; }
+     try { codeData.lastAuthorizedAt = nowISO; } catch { codeData.lastAuthorizedAt = null; }
 
      const writeSuccess = await writeAccessCodes(codes);
      if (!writeSuccess) {
@@ -404,7 +408,7 @@ export async function addDeviceConfigAction(
         return { success: false, message: 'Name, Device ID, Primary DNS, and Secondary DNS are required.' };
     }
     if (!/^[a-zA-Z0-9]{10,}$/.test(deviceId)) { 
-        return { success: false, message: 'Invalid ControlD Device ID format.' };
+        return { success: false, message: 'Invalid ControlD Device ID format. Must be alphanumeric and at least 10 characters.' };
     }
     const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
     if (!ipRegex.test(primaryDns)) return { success: false, message: 'Invalid Primary DNS IP format.'};
@@ -448,22 +452,15 @@ export async function updateDeviceConfigAction(
     const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
     if (updates.primaryDns && !ipRegex.test(updates.primaryDns)) return { success: false, message: 'Invalid Primary DNS IP format.'};
     if (updates.secondaryDns && !ipRegex.test(updates.secondaryDns)) return { success: false, message: 'Invalid Secondary DNS IP format.'};
+    
+    // Ensure if one DNS is provided for update, the other is too.
+    if (updates.primaryDns && !updates.secondaryDns) return { success: false, message: 'If updating Primary DNS, Secondary DNS must also be provided.'};
+    if (!updates.primaryDns && updates.secondaryDns) return { success: false, message: 'If updating Secondary DNS, Primary DNS must also be provided.'};
 
-    // Ensure if primaryDns is provided, secondaryDns is too, and vice-versa (or handle single updates if intended)
-    // For simplicity, if one DNS is updated, expect the other, or ensure they are not empty if being set.
-    if ((updates.primaryDns && !updates.secondaryDns) || (!updates.primaryDns && updates.secondaryDns)) {
-       // This logic might need adjustment based on whether partial DNS updates are allowed.
-       // Assuming for now that if one is updated, the other is also provided or remains unchanged.
-       // If making them strictly paired for update:
-       // if (updates.primaryDns || updates.secondaryDns) {
-       //   if (!updates.primaryDns || !updates.secondaryDns) {
-       //     return { success: false, message: 'Both primary and secondary DNS must be provided if updating DNS.'};
-       //   }
-       // }
+
+    if (Object.keys(updates).filter(k => updates[k as keyof typeof updates] !== undefined).length === 0) {
+        return { success: true, message: 'No changes provided.' };
     }
-    // Current logic: if a DNS field is in `updates`, it will be updated. If not, it's unchanged.
-
-    if (Object.keys(updates).length === 0) return { success: true, message: 'No changes provided.' };
 
 
     try {
@@ -483,14 +480,14 @@ export async function updateDeviceConfigAction(
             deviceToUpdate.name = updates.name;
             changed = true;
         }
-        if (updates.primaryDns && updates.primaryDns !== deviceToUpdate.primaryDns) {
-            deviceToUpdate.primaryDns = updates.primaryDns;
-            changed = true;
+        if (updates.primaryDns && updates.secondaryDns) { // Both must be present to update DNS
+            if(updates.primaryDns !== deviceToUpdate.primaryDns || updates.secondaryDns !== deviceToUpdate.secondaryDns) {
+                deviceToUpdate.primaryDns = updates.primaryDns;
+                deviceToUpdate.secondaryDns = updates.secondaryDns;
+                changed = true;
+            }
         }
-        if (updates.secondaryDns && updates.secondaryDns !== deviceToUpdate.secondaryDns) {
-            deviceToUpdate.secondaryDns = updates.secondaryDns;
-            changed = true;
-        }
+
 
         if (!changed) return { success: true, message: 'No effective changes detected.' };
 
@@ -680,62 +677,90 @@ export async function updateAccessCodeAction(
             changed = true;
         }
         if (updates.ipLimit !== undefined && codeToUpdate.ipLimit !== updates.ipLimit) {
-            codeToUpdate.ipLimit = updates.ipLimit;
-            // If reducing limit, may need to trim excess IPs (oldest first)
-            if (codeToUpdate.authorizedIps.length > codeToUpdate.ipLimit) {
+            const newIpLimit = updates.ipLimit;
+            // If reducing limit, de-authorize excess IPs (oldest first)
+            if (codeToUpdate.authorizedIps.length > newIpLimit) {
                 codeToUpdate.authorizedIps.sort((a,b) => new Date(a.authorizedAt).getTime() - new Date(b.authorizedAt).getTime()); // sort oldest first
-                const ipsToDeauthorize = codeToUpdate.authorizedIps.splice(0, codeToUpdate.authorizedIps.length - codeToUpdate.ipLimit);
+                const ipsToDeauthorize = codeToUpdate.authorizedIps.splice(0, codeToUpdate.authorizedIps.length - newIpLimit);
                 for (const authIp of ipsToDeauthorize) {
-                    console.log(`IP Limit reduced for code ${codeToUpdate.code}. De-authorizing surplus IP ${authIp.ip} from device ${authIp.deviceId}.`);
-                    await deleteIpAction(authIp.ip, authIp.deviceId);
+                    console.log(`IP Limit reduced for code ${codeToUpdate.code} to ${newIpLimit}. De-authorizing surplus IP ${authIp.ip} from device ${authIp.deviceId}.`);
+                    await deleteIpAction(authIp.ip, authIp.deviceId); // De-authorize from ControlD
                 }
             }
+            codeToUpdate.ipLimit = newIpLimit;
             changed = true;
         }
 
         if (!changed) return { success: true, message: 'No changes detected.' };
-        try { codeToUpdate.lastAuthorizedAt = formatISO(new Date()); } catch { codeToUpdate.lastAuthorizedAt = null; } 
+        
+        // Update lastAuthorizedAt only if there were actual changes
+        if (changed) {
+            try { codeToUpdate.lastAuthorizedAt = formatISO(new Date()); } catch { codeToUpdate.lastAuthorizedAt = null; } 
+        }
+
 
         const writeSuccess = await writeAccessCodes(codes);
         return writeSuccess ? { success: true, message: 'Access code updated.' } : { success: false, message: 'Failed to save updated code.' };
     } catch (e) { return { success: false, message: `Server error.`}; }
 }
 
-export async function renewAccessCodeAction(codeId: string, renewalDays: number): Promise<{ success: boolean; message: string; newExpiryDate?: string }> {
+export async function renewAccessCodeAction(codeId: string, renewalDaysInput: number): Promise<{ success: boolean; message: string; newExpiryDate?: string }> {
     if (!codeId) return { success: false, message: 'Access code ID required.' };
-    if (renewalDays <= 0) return { success: false, message: 'Renewal period must be positive.' };
+    
+    const renewalDays = typeof renewalDaysInput === 'string' ? parseInt(renewalDaysInput, 10) : renewalDaysInput;
+    if (isNaN(renewalDays) || renewalDays <= 0) {
+        return { success: false, message: 'Renewal period must be a positive number of days.' };
+    }
 
     try {
         let codes = await readAccessCodes();
         const codeIndex = codes.findIndex(c => c.id === codeId);
         if (codeIndex === -1) return { success: false, message: 'Access code not found.' };
+        
         const codeToRenew = codes[codeIndex];
         const now = new Date();
-        let baseDate = now; 
+        let baseDateForRenewal = new Date(now); // Default to now
 
         if (codeToRenew.expiresAt) {
             try {
-                const currentExpiry = parseISO(codeToRenew.expiresAt);
-                if (isValidDate(currentExpiry) && !isNaN(currentExpiry.getTime()) && isFuture(currentExpiry)) {
-                    baseDate = currentExpiry;
+                const currentExpiryDate = parseISO(codeToRenew.expiresAt);
+                if (isValidDate(currentExpiryDate) && !isNaN(currentExpiryDate.getTime()) && isFuture(currentExpiryDate)) {
+                    baseDateForRenewal = new Date(currentExpiryDate); // Use current future expiry as base
                 }
-            } catch { /* use 'now' as base if parsing fails */ }
+            } catch { 
+                console.warn(`Could not parse existing expiry date "${codeToRenew.expiresAt}" for code ${codeId}. Renewing from current date.`);
+            }
         }
         
+        // Create a new date object for manipulation
+        const newExpiryDateObj = new Date(baseDateForRenewal.getTime());
+        newExpiryDateObj.setDate(newExpiryDateObj.getDate() + renewalDays);
+        
         let newExpiryDateISO: string;
-        try { newExpiryDateISO = formatISO(addDays(baseDate, renewalDays)); } catch { return { success: false, message: 'Failed to calculate new expiry date.' }; }
-
+        try { 
+            newExpiryDateISO = formatISO(newExpiryDateObj); 
+        } catch { 
+            return { success: false, message: 'Failed to calculate new expiry date.' }; 
+        }
 
         codeToRenew.expiresAt = newExpiryDateISO;
-        codeToRenew.isActive = true; 
-        try { codeToRenew.lastAuthorizedAt = formatISO(now); } catch { codeToRenew.lastAuthorizedAt = null; } 
+        codeToRenew.isActive = true; // Ensure code is active upon renewal
+        try { 
+            codeToRenew.lastAuthorizedAt = formatISO(now); 
+        } catch { 
+            codeToRenew.lastAuthorizedAt = null; 
+        } 
 
         const writeSuccess = await writeAccessCodes(codes);
         return writeSuccess
             ? { success: true, message: `Code renewed for ${renewalDays} days.`, newExpiryDate: newExpiryDateISO }
             : { success: false, message: 'Failed to save renewed code.' };
-    } catch (e) { return { success: false, message: `Server error.`}; }
+    } catch (e) { 
+        console.error(`Error in renewAccessCodeAction for ${codeId} with ${renewalDays} days:`, e);
+        return { success: false, message: `Server error: ${e instanceof Error ? e.message : "Unknown error during renewal."}`}; 
+    }
 }
+
 
 export async function clearAuthorizedIpForCodeAction(codeId: string): Promise<{ success: boolean; message: string }> {
     if (!codeId) return { success: false, message: 'Access code ID required.' };
@@ -750,7 +775,9 @@ export async function clearAuthorizedIpForCodeAction(codeId: string): Promise<{ 
         }
         
         let deauthSuccessCount = 0;
-        for (const authIp of codeData.authorizedIps) {
+        const totalIpsToClear = codeData.authorizedIps.length; // Store length before modification
+
+        for (const authIp of [...codeData.authorizedIps]) { // Iterate over a copy
             console.log(`Clearing IP ${authIp.ip} from device ${authIp.deviceId} for code ${codeData.code}.`);
             const deleteResult = await deleteIpAction(authIp.ip, authIp.deviceId); 
             if (deleteResult.success) {
@@ -760,15 +787,18 @@ export async function clearAuthorizedIpForCodeAction(codeId: string): Promise<{ 
             }
         }
 
-        codeData.authorizedIps = [];
+        codeData.authorizedIps = []; // Clear the local list
         try { codeData.lastAuthorizedAt = formatISO(new Date()); } catch { codeData.lastAuthorizedAt = null; } 
 
         const writeSuccess = await writeAccessCodes(codes);
-        let message = `Cleared ${deauthSuccessCount} of ${codeData.authorizedIps.length} authorized IPs from ControlD.`;
+        let message = `Cleared ${deauthSuccessCount} of ${totalIpsToClear} authorized IPs from ControlD.`;
         if (!writeSuccess) message += ' Failed to update local code record.';
         
-        return { success: writeSuccess, message };
-    } catch (e) { return { success: false, message: `Server error.`}; }
+        return { success: writeSuccess && deauthSuccessCount === totalIpsToClear, message };
+    } catch (e) { 
+        console.error(`Error in clearAuthorizedIpForCodeAction for ${codeId}:`, e);
+        return { success: false, message: `Server error: ${e instanceof Error ? e.message : "Unknown error"}`}; 
+    }
 }
 
 export async function deleteAccessCodeAction(codeId: string): Promise<{ success: boolean; message: string }> {
@@ -779,11 +809,12 @@ export async function deleteAccessCodeAction(codeId: string): Promise<{ success:
         if (codeIndex === -1) return { success: true, message: 'Code not found (already deleted).' }; 
         
         const codeToDelete = codes[codeIndex];
+        const authorizedIpsCopy = [...codeToDelete.authorizedIps]; // Copy before modifying
 
-        if (codeToDelete.authorizedIps.length > 0) {
-            console.log(`Deleting code ${codeToDelete.code}. Attempting to remove its ${codeToDelete.authorizedIps.length} authorized IP(s).`);
+        if (authorizedIpsCopy.length > 0) {
+            console.log(`Deleting code ${codeToDelete.code}. Attempting to remove its ${authorizedIpsCopy.length} authorized IP(s).`);
             let deauthSuccessCount = 0;
-            for (const authIp of codeToDelete.authorizedIps) {
+            for (const authIp of authorizedIpsCopy) {
                  const deleteIpRes = await deleteIpAction(authIp.ip, authIp.deviceId);
                  if (deleteIpRes.success) {
                     deauthSuccessCount++;
@@ -791,7 +822,7 @@ export async function deleteAccessCodeAction(codeId: string): Promise<{ success:
                     console.warn(`Failed to delete IP ${authIp.ip} for code ${codeToDelete.code} from ControlD: ${deleteIpRes.message}.`);
                  }
             }
-            console.log(`Successfully de-authorized ${deauthSuccessCount} of ${codeToDelete.authorizedIps.length} IPs from ControlD for code ${codeToDelete.code}.`);
+            console.log(`Successfully de-authorized ${deauthSuccessCount} of ${authorizedIpsCopy.length} IPs from ControlD for code ${codeToDelete.code}.`);
         }
 
         codes.splice(codeIndex, 1); 
@@ -819,16 +850,18 @@ export async function cleanupExpiredCodesAction(currentCodes?: AccessCodeData[])
 
     for (const code of codesToProcess) {
         let isExpired = false;
-        if (code.expiresAt) { 
+        if (code.expiresAt && code.expiresAt !== "") {  // Ensure expiresAt is not empty
             try {
                 const expiresAtDate = parseISO(code.expiresAt);
                 if (isValidDate(expiresAtDate) && !isNaN(expiresAtDate.getTime()) && isBefore(expiresAtDate, now)) {
                     isExpired = true;
                 }
             } catch (error) {
-                console.error(`Error parsing expiry for code ${code.code}:`, error);
+                console.error(`Error parsing expiry for code ${code.code} ("${code.expiresAt}"):`, error);
+                // Treat unparsable non-empty expiry as potentially problematic, but don't delete unless clearly past
             }
         }
+
 
         if (isExpired) {
             console.log(`Expired code found: ${code.code}. Attempting to delete and de-authorize IPs.`);
@@ -850,6 +883,7 @@ export async function cleanupExpiredCodesAction(currentCodes?: AccessCodeData[])
         }
     }
     
+    // Only write if there were actual deletions
     if (codesDeletedCount > 0) {
         const writeSuccess = await writeAccessCodes(codesRemainingAfterCleanup);
         if (!writeSuccess) {
@@ -879,5 +913,3 @@ export async function cleanupExpiredCodesAction(currentCodes?: AccessCodeData[])
     };
 }
 
-
-    
