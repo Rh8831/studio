@@ -44,8 +44,8 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power, Pencil, Trash2, AlertTriangle, CalendarPlus, Edit3, WifiOff, Server, Users, UserPlus, LogOut } from 'lucide-react';
-import { formatDistanceToNow, format, isBefore, parseISO, isValid as isValidDate, formatISO } from 'date-fns';
+import { Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power, Pencil, Trash2, AlertTriangle, CalendarPlus, Edit3, WifiOff, Server, Users, UserPlus, LogOut, UserCog, CalendarClock } from 'lucide-react';
+import { formatDistanceToNow, format, isBefore, parseISO, isValid as isValidDate, formatISO, isFuture } from 'date-fns';
 import {
     getAccessCodesAction,
     generateAccessCodeAction,
@@ -63,7 +63,8 @@ import {
     createAdministratorAction,
     updateAdministratorAction,
     deleteAdministratorAction,
-    recalculateAdminUsage, // Import the new action
+    recalculateAdminUsage,
+    renewAdministratorAccountAction,
 } from '@/app/actions';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
@@ -82,18 +83,22 @@ const generateCodeSchema = z.object({
 
 
 const editCodeSchema = z.object({
-  expiresAt: z.string().refine(val => {
-      if (val === '') return true; // Empty string means "never expires"
+  expiresAt: z.string().nullable().refine(val => {
+      if (val === '' || val === null) return true; // Empty string or null means "never expires"
       try { const date = parseISO(val); return isValidDate(date) && !isNaN(date.getTime()); } catch { return false; }
-  }, { message: "Invalid date format. Use YYYY-MM-DDTHH:mm:ss.sssZ or empty for unlimited" }),
+  }, { message: "Invalid date format. Use YYYY-MM-DDTHH:mm:ss.sssZ or empty/null for unlimited" }),
   ipLimit: z.coerce.number().min(1, { message: 'IP limit must be at least 1.'}),
   notes: z.string().optional(),
 });
 
 const renewCodeSchema = z.object({
-    renewalValue: z.coerce.number().min(1, { message: 'Renewal period must be at least 1.' }),
+    renewalValue: z.coerce.number().min(0, { message: 'Renewal period must be 0 or positive (0 days for unlimited).' }),
     renewalUnit: z.enum(['days', 'months', 'years']),
+}).refine(data => !(data.renewalValue <= 0 && (data.renewalUnit === 'months' || data.renewalUnit === 'years')), {
+    message: "For unlimited renewal, use 0 days. Months/Years must be positive.",
+    path: ["renewalValue"],
 });
+
 
 const deviceConfigSchema = z.object({
     name: z.string().min(1, { message: "Device name is required."}).max(50, {message: "Name too long"}),
@@ -104,31 +109,40 @@ const deviceConfigSchema = z.object({
 
 const adminManagementSchema = z.object({
     username: z.string().min(3, "Username must be at least 3 characters.").max(30, "Username too long."),
-    password: z.string().min(6, "Password must be at least 6 characters.").optional(), // Optional for updates
+    password: z.string().min(6, "Password must be at least 6 characters.").optional(), 
     maxAuthorizedIpsQuota: z.preprocess(
         (val) => (val === '' || val === null || val === undefined ? null : Number(val)),
         z.number().min(0, "Quota must be 0 or positive.").nullable().optional()
     ),
-    maxCodeGenerationDays: z.preprocess(
-        (val) => (val === '' || val === null || val === undefined ? null : Number(val)),
-        z.number().min(0, "Quota must be 0 or positive.").nullable().optional()
-    ),
+    accountValidityValue: z.coerce.number().min(0, "Account validity duration must be 0 or more."),
+    accountValidityUnit: z.enum(['days', 'months', 'years']),
     isActive: z.boolean().default(true),
     notes: z.string().optional(),
+}).refine(data => !(data.accountValidityValue <= 0 && (data.accountValidityUnit === 'months' || data.accountValidityUnit === 'years')), {
+    message: "For unlimited account validity, use 0 days. Months/Years must be positive.",
+    path: ["accountValidityValue"],
+});
+
+const renewAdminSchema = z.object({
+    renewalValue: z.coerce.number().min(0, { message: 'Renewal period must be 0 or positive (0 days for unlimited).' }),
+    renewalUnit: z.enum(['days', 'months', 'years']),
+}).refine(data => !(data.renewalValue <= 0 && (data.renewalUnit === 'months' || data.renewalUnit === 'years')), {
+    message: "For unlimited renewal, use 0 days. Months/Years must be positive.",
+    path: ["renewalValue"],
 });
 
 
 interface AdminDashboardContentProps {
-  loggedInAdmin: AdminSessionData; // Now uses AdminSessionData
+  loggedInAdmin: AdminSessionData; 
   onLogout: () => void;
-  onSessionUpdate: (updatedAdminData: AdminSessionData) => void; // For refreshing session after quota updates
+  onSessionUpdate: (updatedAdminData: AdminSessionData) => void; 
 }
 
 export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessionUpdate }: AdminDashboardContentProps) {
   const { toast } = useToast();
   const [accessCodes, setAccessCodes] = useState<AccessCodeData[]>([]);
   const [deviceConfigs, setDeviceConfigs] = useState<DeviceConfig[]>([]);
-  const [administrators, setAdministrators] = useState<AdministratorData[]>([]); // For sudo to manage
+  const [administrators, setAdministrators] = useState<AdministratorData[]>([]); 
 
   const [loadingData, setLoadingData] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -149,28 +163,30 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
   const [isDeleteDeviceAlertOpen, setIsDeleteDeviceAlertOpen] = useState(false);
 
   const [isManageAdminModalOpen, setIsManageAdminModalOpen] = useState(false);
-  const [editingAdmin, setEditingAdmin] = useState<AdministratorData | null>(null); // Full AdministratorData for editing
+  const [editingAdmin, setEditingAdmin] = useState<AdministratorData | null>(null); 
   const [deletingAdmin, setDeletingAdmin] = useState<AdministratorData | null>(null);
   const [isDeleteAdminAlertOpen, setIsDeleteAdminAlertOpen] = useState(false);
+  const [renewingAdmin, setRenewingAdmin] = useState<AdministratorData | null>(null);
+  const [isRenewAdminModalOpen, setIsRenewAdminModalOpen] = useState(false);
 
 
   const generateCodeForm = useForm<z.infer<typeof generateCodeSchema>>({ resolver: zodResolver(generateCodeSchema), defaultValues: { validityValue: 1, validityUnit: 'months', ipLimit: 1, notes: '' } });
   const editCodeForm = useForm<z.infer<typeof editCodeSchema>>();
   const renewCodeForm = useForm<z.infer<typeof renewCodeSchema>>({ defaultValues: { renewalValue: 1, renewalUnit: 'days' } });
   const deviceConfigForm = useForm<z.infer<typeof deviceConfigSchema>>();
-  const manageAdminForm = useForm<z.infer<typeof adminManagementSchema>>();
+  const manageAdminForm = useForm<z.infer<typeof adminManagementSchema>>({defaultValues: { accountValidityValue: 30, accountValidityUnit: 'days'}});
+  const renewAdminForm = useForm<z.infer<typeof renewAdminSchema>>({defaultValues: { renewalValue: 30, renewalUnit: 'days'}});
 
 
   const isSudoByEnv = loggedInAdmin.role === 'sudo_env';
+  const isNonSudoAdminExpired = loggedInAdmin.role === 'admin' && loggedInAdmin.adminAccountExpiresAt ? isBefore(parseISO(loggedInAdmin.adminAccountExpiresAt), new Date()) : false;
 
-  // Function to refresh loggedInAdmin data, potentially after quota updates
   const refreshAdminSessionData = async () => {
-    if (loggedInAdmin.role === 'admin') { // Only for non-sudo admins
-        const admins = await getAdministratorsAction(loggedInAdmin); // This is a sudo action, need a way for admin to get their own data
-        // For simplicity, we might need a dedicated action "getAdminSelf" or rely on recalculate for now
-        await recalculateAdminUsage(loggedInAdmin.id); // Recalculate first
-        const updatedAdminsList = await readAdministrators(); // Re-read all to find self (inefficient but simple for now)
-        const self = updatedAdminsList.find(a => a.id === loggedInAdmin.id);
+    if (loggedInAdmin.role === 'admin') { 
+        await recalculateAdminUsage(loggedInAdmin.id); 
+        
+        const admins = await readAdministrators(); // This is a helper, ideally get from a server action
+        const self = admins.find(a => a.id === loggedInAdmin.id);
         if(self) {
             const { password, ...sessionData } = self;
             onSessionUpdate(sessionData as AdminSessionData);
@@ -183,14 +199,9 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
     setLoadingData(true);
     setGeneratedCode(null);
     try {
-        // Recalculate usage for the current non-sudo admin on data refresh to ensure quotas are up-to-date
         if (loggedInAdmin.role === 'admin') {
-            await recalculateAdminUsage(loggedInAdmin.id);
-            // After recalculation, we need to update the loggedInAdmin state in the wrapper
-            // This is tricky. The wrapper should ideally handle this.
-            // For now, we'll rely on the displayed values being updated from administrators list if it's re-fetched.
+            await refreshAdminSessionData();
         }
-
 
         const [codesResult, devicesResult, adminsResultForSudo] = await Promise.all([
             getAccessCodesAction(loggedInAdmin),
@@ -205,17 +216,11 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
         else if (isSudoByEnv && !devicesResult.success) toast({ title: 'Error Loading Devices', description: devicesResult.message || 'Failed to load device configurations.', variant: 'destructive' });
 
         if (isSudoByEnv && adminsResultForSudo.success) {
-             setAdministrators(adminsResultForSudo.admins.map(a => ({...a, password: ''}))); // Clear password for client state
+             setAdministrators(adminsResultForSudo.admins.map(a => ({...a, password: ''}))); 
         } else if (isSudoByEnv && !adminsResultForSudo.success) {
             toast({ title: 'Error Loading Admins', description: adminsResultForSudo.message || 'Failed to load administrators.', variant: 'destructive' });
         }
         
-        // If non-sudo, refresh their session data to get updated quotas
-        if (loggedInAdmin.role === 'admin') {
-            await refreshAdminSessionData();
-        }
-
-
     } catch (error) { toast({ title: 'Error', description: 'An unexpected error occurred while fetching data.', variant: 'destructive' });
     } finally { setLoadingData(false); }
   };
@@ -223,10 +228,14 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
   useEffect(() => {
     fetchData();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loggedInAdmin.id]); // Re-fetch if admin ID changes (though it shouldn't in a session)
+  }, [loggedInAdmin.id]); 
 
 
   const handleGenerateCode = async (values: z.infer<typeof generateCodeSchema>) => {
+    if (isNonSudoAdminExpired && loggedInAdmin.role === 'admin') {
+        toast({title: "Account Expired", description: "Your admin account has expired. Cannot generate codes.", variant: "destructive"});
+        return;
+    }
     startTransition(async () => {
         setGeneratedCode(null);
         setProcessingId('generate');
@@ -236,13 +245,18 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
             toast({ title: 'Success', description: result.message });
             setGeneratedCode(result.accessCode);
             generateCodeForm.reset();
-            await fetchData(); // This will also refresh admin quota data if non-sudo
+            await fetchData(); 
+            if(loggedInAdmin.role === 'admin') await refreshAdminSessionData();
         } else toast({ title: 'Error', description: result.message, variant: 'destructive' });
         setProcessingId(null);
     });
   };
 
   const handleToggleCodeStatus = async (code: AccessCodeData) => {
+     if (isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && loggedInAdmin.id === code.generatedByAdminId) {
+        toast({title: "Account Expired", description: "Your admin account has expired. Cannot modify codes.", variant: "destructive"});
+        return;
+    }
     startTransition(async () => {
         setProcessingId(code.id);
         const action = code.isActive ? deactivateAccessCodeAction : reactivateAccessCodeAction;
@@ -265,13 +279,22 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
 
   const handleUpdateCode = async (values: z.infer<typeof editCodeSchema>) => {
     if (!editingCode) return;
+    if (isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && loggedInAdmin.id === editingCode.generatedByAdminId) {
+        toast({title: "Account Expired", description: "Your admin account has expired. Cannot update codes.", variant: "destructive"});
+        setIsEditCodeModalOpen(false); setEditingCode(null);
+        return;
+    }
     startTransition(async () => {
         setProcessingId(editingCode.id);
         setIsEditCodeModalOpen(false);
-        const result = await updateAccessCodeAction(loggedInAdmin, editingCode.id, values);
+        const result = await updateAccessCodeAction(loggedInAdmin, editingCode.id, {
+            ...values,
+            expiresAt: values.expiresAt === null ? "" : values.expiresAt // Pass empty string for null/unlimited
+        });
         if (result.success) { 
             toast({ title: 'Success', description: result.message }); 
-            await fetchData(); // Refresh data, including admin quotas if applicable
+            await fetchData(); 
+            if(loggedInAdmin.role === 'admin') await refreshAdminSessionData();
         } else toast({ title: 'Error', description: result.message, variant: 'destructive' });
         setProcessingId(null); setEditingCode(null);
     });
@@ -285,6 +308,11 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
 
   const handleRenewCode = async (values: z.infer<typeof renewCodeSchema>) => {
     if (!renewingCode) return;
+     if (isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && loggedInAdmin.id === renewingCode.generatedByAdminId) {
+        toast({title: "Account Expired", description: "Your admin account has expired. Cannot renew codes.", variant: "destructive"});
+        setIsRenewModalOpen(false); setRenewingCode(null);
+        return;
+    }
     startTransition(async () => {
         setProcessingId(renewingCode.id);
         setIsRenewModalOpen(false);
@@ -292,13 +320,18 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
         const result = await renewAccessCodeAction(loggedInAdmin, renewingCode.id, values.renewalValue, values.renewalUnit);
         if (result.success) {
             toast({ title: 'Success', description: `${result.message} New expiry: ${result.newExpiryDate ? formatTimestamp(result.newExpiryDate) : 'Never'}`});
-            await fetchData(); // Refresh data, including admin quotas
+            await fetchData(); 
         } else toast({ title: 'Error', description: result.message, variant: 'destructive' });
         setProcessingId(null); setRenewingCode(null);
     });
   };
 
   const handleClearAllIps = async (codeId: string) => {
+    const code = accessCodes.find(c => c.id === codeId);
+     if (isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && code && loggedInAdmin.id === code.generatedByAdminId) {
+        toast({title: "Account Expired", description: "Your admin account has expired. Cannot clear IPs.", variant: "destructive"});
+        return;
+    }
     startTransition(async () => {
         setProcessingId(codeId);
         const result = await clearAuthorizedIpForCodeAction(loggedInAdmin, codeId);
@@ -310,12 +343,18 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
 
   const handleDeleteCodeConfirmation = async () => {
     if (!deletingCode) return;
+     if (isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && loggedInAdmin.id === deletingCode.generatedByAdminId) {
+        toast({title: "Account Expired", description: "Your admin account has expired. Cannot delete codes.", variant: "destructive"});
+        setDeletingCode(null); setIsDeleteCodeAlertOpen(false);
+        return;
+    }
     startTransition(async () => {
         setProcessingId(deletingCode.id);
         const result = await deleteAccessCodeAction(loggedInAdmin, deletingCode.id);
         if (result.success) {
             toast({ title: 'Success', description: result.message });
-            await fetchData(); // Refresh data, including admin quotas
+            await fetchData(); 
+            if(loggedInAdmin.role === 'admin') await refreshAdminSessionData();
         } else toast({ title: 'Error', description: result.message, variant: 'destructive' });
         setDeletingCode(null); setProcessingId(null); setIsDeleteCodeAlertOpen(false);
     });
@@ -361,15 +400,29 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
   const handleOpenManageAdminModal = (admin: AdministratorData | null) => {
       if (!isSudoByEnv) return;
       setEditingAdmin(admin);
+      let defaultValidityValue = 30;
+      let defaultValidityUnit : 'days' | 'months' | 'years' = 'days';
+
+      if (admin && admin.adminAccountExpiresAt && admin.createdAt) {
+          // This part is tricky: to reverse-calculate duration from expiry and creation.
+          // For simplicity, edit modal will show current expiry and renewal is separate.
+          // For "Create", we use a default.
+      }
+      
       manageAdminForm.reset(admin ? {
           username: admin.username,
-          password: '', // Always blank for edit
+          password: '', 
           maxAuthorizedIpsQuota: admin.maxAuthorizedIpsQuota ?? null,
-          maxCodeGenerationDays: admin.maxCodeGenerationDays ?? null,
+          // For editing, we don't set validity duration, user renews or sets absolute expiry
+          accountValidityValue: 0, // Placeholder, Sudo will set absolute expiry or use Renew
+          accountValidityUnit: 'days', // Placeholder
           isActive: admin.isActive,
           notes: admin.notes || '',
       } : {
-          username: '', password: '', maxAuthorizedIpsQuota: null, maxCodeGenerationDays: null, isActive: true, notes: ''
+          username: '', password: '', maxAuthorizedIpsQuota: null, 
+          accountValidityValue: defaultValidityValue, 
+          accountValidityUnit: defaultValidityUnit, 
+          isActive: true, notes: ''
       });
       setIsManageAdminModalOpen(true);
   };
@@ -379,34 +432,66 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
       startTransition(async () => {
           setIsManageAdminModalOpen(false);
           let result;
-          const adminDataPayload = {
-              username: values.username,
-              passwordPlainText: values.password || '', // Send empty if not changed for update
-              maxAuthorizedIpsQuota: values.maxAuthorizedIpsQuota === null ? null : Number(values.maxAuthorizedIpsQuota),
-              maxCodeGenerationDays: values.maxCodeGenerationDays === null ? null : Number(values.maxCodeGenerationDays),
-              isActive: values.isActive,
-              notes: values.notes,
-          };
-
-          if (editingAdmin) {
-              result = await updateAdministratorAction(loggedInAdmin, editingAdmin.id, adminDataPayload);
-          } else {
-              if (!values.password) { // Password required for new admin
+          
+          if (editingAdmin) { // Editing existing admin
+              const updatePayload: Parameters<typeof updateAdministratorAction>[2] = {
+                  passwordPlainText: values.password || undefined, // Send undefined if blank
+                  maxAuthorizedIpsQuota: values.maxAuthorizedIpsQuota === undefined ? undefined : (values.maxAuthorizedIpsQuota === null ? null : Number(values.maxAuthorizedIpsQuota)),
+                  isActive: values.isActive,
+                  notes: values.notes,
+                  // adminAccountExpiresAt is handled by renew action or direct edit if Sudo really wants to set absolute
+              };
+              result = await updateAdministratorAction(loggedInAdmin, editingAdmin.id, updatePayload);
+          } else { // Creating new admin
+              if (!values.password) { 
                   toast({title: "Error", description: "Password is required for new administrators.", variant: "destructive"});
-                  setEditingAdmin(null); // Keep modal open if validation fails client-side? Or rely on server.
-                  setIsManageAdminModalOpen(true); // Reopen modal
+                  setIsManageAdminModalOpen(true); 
                   return;
               }
-              result = await createAdministratorAction(loggedInAdmin, adminDataPayload);
+              const createPayload = {
+                username: values.username,
+                passwordPlainText: values.password,
+                maxAuthorizedIpsQuota: values.maxAuthorizedIpsQuota === null ? null : Number(values.maxAuthorizedIpsQuota),
+                accountValidityValue: values.accountValidityValue,
+                accountValidityUnit: values.accountValidityUnit,
+                notes: values.notes,
+              };
+              result = await createAdministratorAction(loggedInAdmin, createPayload);
           }
 
           if (result.success) { toast({ title: 'Success', description: result.message }); await fetchData();
           } else {
             toast({ title: 'Error', description: result.message, variant: 'destructive' });
-            setIsManageAdminModalOpen(true); // Reopen modal on server error to allow correction
+            if (!editingAdmin || (result.message && result.message.includes("taken"))) { // Reopen if username taken or critical create error
+                setIsManageAdminModalOpen(true); 
+            }
           }
-          setEditingAdmin(null); // Clear editing state only on success or if modal is closed by user
+          setEditingAdmin(null); 
       });
+  };
+
+  const handleOpenRenewAdminModal = (admin: AdministratorData) => {
+    if (!isSudoByEnv) return;
+    setRenewingAdmin(admin);
+    renewAdminForm.reset({ renewalValue: 30, renewalUnit: 'days' });
+    setIsRenewAdminModalOpen(true);
+  };
+
+  const handleRenewAdminAccount = async (values: z.infer<typeof renewAdminSchema>) => {
+    if (!renewingAdmin || !isSudoByEnv) return;
+    startTransition(async () => {
+        setIsRenewAdminModalOpen(false);
+        setProcessingId(renewingAdmin.id);
+        const result = await renewAdministratorAccountAction(loggedInAdmin, renewingAdmin.id, values.renewalValue, values.renewalUnit);
+        if (result.success) {
+            toast({ title: 'Success', description: result.message + (result.newExpiryDate ? ` New Expiry: ${formatTimestamp(result.newExpiryDate)}` : '')});
+            await fetchData();
+        } else {
+            toast({ title: 'Error', description: result.message, variant: 'destructive' });
+        }
+        setRenewingAdmin(null);
+        setProcessingId(null);
+    });
   };
 
   const handleDeleteAdminConfirmation = async () => {
@@ -426,18 +511,18 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
       .catch(() => toast({ title: 'Error', description: 'Failed to copy to clipboard.', variant: 'destructive' }));
   };
 
-   const formatTimestamp = (isoString: string | null): string => {
-       if (!isoString) return '-';
+   const formatTimestamp = (isoString: string | null | undefined): string => {
+       if (!isoString) return 'Never';
        try { const date = parseISO(isoString); return (isValidDate(date) && !isNaN(date.getTime())) ? format(date, 'PPpp') : 'Invalid Date';
        } catch { return 'Format Error'; }
    };
-   const formatRelativeTimestamp = (isoString: string | null): string => {
+   const formatRelativeTimestamp = (isoString: string | null | undefined): string => {
         if (!isoString) return '-';
         try { const date = parseISO(isoString); return (isValidDate(date) && !isNaN(date.getTime())) ? formatDistanceToNow(date, { addSuffix: true }) : 'Invalid Date';
         } catch { return 'Format Error'; }
    };
     const formatExpiryForInput = (isoString: string | null | undefined): string => {
-        if (!isoString) return '';
+        if (!isoString || isoString === "") return ''; // Return empty for null or empty string (unlimited)
         try { const date = parseISO(isoString); return (isValidDate(date) && !isNaN(date.getTime())) ? formatISO(date).substring(0, 19) + 'Z' : '';
         } catch { return ''; }
     };
@@ -448,22 +533,30 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
     };
 
   const renderAdminQuotas = () => {
-      if (loggedInAdmin.role !== 'admin' || isSudoByEnv) return null; // Only for non-sudo UI admins
+      if (loggedInAdmin.role !== 'admin' || isSudoByEnv) return null; 
 
       const ipQuotaDisplay = loggedInAdmin.maxAuthorizedIpsQuota === null ? 'Unlimited'
           : `${loggedInAdmin.currentAuthorizedIpsAllocated} / ${loggedInAdmin.maxAuthorizedIpsQuota}`;
       
-      const dayQuotaDisplay = loggedInAdmin.maxCodeGenerationDays === null ? 'Unlimited'
-          : `${loggedInAdmin.currentCodeGenerationDaysUsed} / ${loggedInAdmin.maxCodeGenerationDays}`;
+      const accountExpiryDisplay = loggedInAdmin.adminAccountExpiresAt 
+          ? formatTimestamp(loggedInAdmin.adminAccountExpiresAt) + (isNonSudoAdminExpired ? " (Expired)" : "")
+          : 'Never';
 
       return (
           <Card className="mb-6 bg-secondary/50 border-border">
               <CardHeader>
-                  <CardTitle className="text-lg">Your Quotas</CardTitle>
+                  <CardTitle className="text-lg">Your Admin Account Status</CardTitle>
+                  {isNonSudoAdminExpired && (
+                    <Alert variant="destructive" className="mt-2">
+                        <AlertTriangle className="h-4 w-4" />
+                        <AlertTitle>Account Expired</AlertTitle>
+                        <AlertDescription>Your admin privileges have expired. Code generation and management are disabled. Please contact the Sudo Admin.</AlertDescription>
+                    </Alert>
+                  )}
               </CardHeader>
               <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                  <p><strong>Authorized IPs Allocated:</strong> {ipQuotaDisplay}</p>
-                  <p><strong>Code Days Used:</strong> {dayQuotaDisplay} days</p>
+                  <p><strong>IPs Allocation Quota:</strong> {ipQuotaDisplay}</p>
+                  <p><strong>Admin Account Expires:</strong> <span className={isNonSudoAdminExpired? "text-destructive font-semibold" : ""}>{accountExpiryDisplay}</span></p>
               </CardContent>
           </Card>
       );
@@ -472,46 +565,37 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
   const canGenerateCode = () => {
     if (isSudoByEnv) return true;
     if (loggedInAdmin.role === 'admin') {
-        const { 
-            maxAuthorizedIpsQuota, currentAuthorizedIpsAllocated,
-            maxCodeGenerationDays, currentCodeGenerationDaysUsed 
-        } = loggedInAdmin;
+        if (isNonSudoAdminExpired) return false;
 
+        const { maxAuthorizedIpsQuota, currentAuthorizedIpsAllocated } = loggedInAdmin;
         const formValues = generateCodeForm.getValues();
         const requestedIpLimit = formValues.ipLimit || 0;
-        const requestedDays = getDaysForQuota(formValues.validityValue || 0, formValues.validityUnit);
 
         if (maxAuthorizedIpsQuota !== null && (currentAuthorizedIpsAllocated + requestedIpLimit) > maxAuthorizedIpsQuota) {
-            return false; // IP quota exceeded
-        }
-        if (maxCodeGenerationDays !== null && requestedDays > 0 && (currentCodeGenerationDaysUsed + requestedDays) > maxCodeGenerationDays) {
-            return false; // Day quota exceeded
+            return false; 
         }
         return true;
     }
-    return false; // Should not happen if role is sudo_env or admin
+    return false; 
   };
   
-  const getDaysForQuota = (value: number, unit: 'days' | 'months' | 'years'): number => {
-    if (unit === 'days') return value;
-    if (unit === 'months') return value * 30; // Approximate
-    if (unit === 'years') return value * 365; // Approximate
-    return 0;
-  };
-
   const canRenewCodeCheck = () => {
     if (isSudoByEnv) return true;
     if (loggedInAdmin.role === 'admin') {
-        const { maxCodeGenerationDays, currentCodeGenerationDaysUsed } = loggedInAdmin;
-        if (maxCodeGenerationDays === null) return true; // Unlimited day quota
-
-        const formValues = renewCodeForm.getValues();
-        const daysToAdd = getDaysForQuota(formValues.renewalValue || 0, formValues.renewalUnit);
-        
-        return (currentCodeGenerationDaysUsed + daysToAdd) <= maxCodeGenerationDays;
+        if (isNonSudoAdminExpired) return false;
+        // No day quota for codes anymore, so this check is simpler.
+        return true; 
     }
     return false;
   };
+
+  const canModifyCodeCheck = (code: AccessCodeData) => {
+    if (isSudoByEnv) return true;
+    if (loggedInAdmin.role === 'admin' && loggedInAdmin.id === code.generatedByAdminId) {
+        return !isNonSudoAdminExpired;
+    }
+    return false;
+  }
 
 
   return (
@@ -538,14 +622,14 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
         <Tabs defaultValue="codes" className="w-full">
             <TabsList className={`grid w-full ${isSudoByEnv ? 'grid-cols-4' : 'grid-cols-2'} mb-6`}>
                 <TabsTrigger value="codes">Access Codes</TabsTrigger>
-                <TabsTrigger value="generate">Generate Code</TabsTrigger>
+                <TabsTrigger value="generate" disabled={isNonSudoAdminExpired && loggedInAdmin.role === 'admin'}>Generate Code</TabsTrigger>
                 {isSudoByEnv && <TabsTrigger value="devices">ControlD Devices</TabsTrigger>}
                 {isSudoByEnv && <TabsTrigger value="admins">Administrators</TabsTrigger>}
             </TabsList>
 
             <TabsContent value="codes">
                  <Card className="w-full shadow-lg rounded-xl border border-border">
-                     <CardHeader><CardTitle>Access Codes ({accessCodes.length})</CardTitle><CardDescription>Manage access codes. Newest first. Expired codes are auto-cleaned.</CardDescription></CardHeader>
+                     <CardHeader><CardTitle>Access Codes ({accessCodes.length})</CardTitle><CardDescription>Manage access codes. Newest first. Expired codes are auto-cleaned. Codes from expired admins will not authorize.</CardDescription></CardHeader>
                      <CardContent>
                           {(loadingData) && accessCodes.length === 0 ? ( <div className="flex justify-center py-8"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
                          ) : accessCodes.length === 0 ? ( <p className="text-center text-muted-foreground py-8">No access codes found.</p>
@@ -562,16 +646,36 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
                              </TableRow></TableHeader>
                              <TableBody>
                                  {accessCodes.map((code) => {
-                                     let isExpired = false;
-                                     if(code.expiresAt && code.expiresAt !== "") { try { const d = parseISO(code.expiresAt); if (isValidDate(d) && !isNaN(d.getTime())) isExpired = isBefore(d, new Date()); } catch {} }
-                                     const isActiveAndNotExpired = code.isActive && !isExpired;
+                                     let isCodeExpiredByItself = false;
+                                     if(code.expiresAt && code.expiresAt !== "") { try { const d = parseISO(code.expiresAt); if (isValidDate(d) && !isNaN(d.getTime())) isCodeExpiredByItself = isBefore(d, new Date()); } catch {} }
+                                     
+                                     const generatingAdmin = isSudoByEnv ? administrators.find(a => a.id === code.generatedByAdminId) : (code.generatedByAdminId === loggedInAdmin.id ? loggedInAdmin : null);
+                                     let isGeneratingAdminAccountExpired = false;
+                                     if (generatingAdmin && generatingAdmin.role === 'admin' && generatingAdmin.adminAccountExpiresAt) {
+                                        try {
+                                            isGeneratingAdminAccountExpired = isBefore(parseISO(generatingAdmin.adminAccountExpiresAt), new Date());
+                                        } catch {}
+                                     }
+
+                                     const effectiveStatus = code.isActive && !isCodeExpiredByItself && !isGeneratingAdminAccountExpired;
+                                     let statusBadgeVariant: "default" | "secondary" | "destructive" = "default";
+                                     let statusText = "Active";
+                                     if (isGeneratingAdminAccountExpired) {
+                                        statusBadgeVariant = "destructive"; statusText = "Admin Expired";
+                                     } else if (isCodeExpiredByItself) {
+                                        statusBadgeVariant = "destructive"; statusText = "Code Expired";
+                                     } else if (!code.isActive) {
+                                        statusBadgeVariant = "secondary"; statusText = "Inactive";
+                                     }
+
+
                                      const isProcessingThis = processingId === code.id && isPending;
-                                     const canModifyThisCode = isSudoByEnv || loggedInAdmin.id === code.generatedByAdminId;
+                                     const canModifyThisCodeByLoggedInAdmin = canModifyCodeCheck(code);
 
                                      return (
                                          <TableRow key={code.id} className={isProcessingThis ? 'opacity-50 pointer-events-none' : ''}>
                                              <TableCell className="font-mono"><span className="cursor-pointer flex items-center" onClick={() => copyToClipboard(code.code)}>{code.code} <Copy className="ml-1 h-3 w-3 text-muted-foreground"/></span></TableCell>
-                                             <TableCell><Badge variant={isActiveAndNotExpired ? 'default' : (isExpired ? 'destructive' : 'secondary')}>{isActiveAndNotExpired ? 'Active' : (isExpired ? 'Expired' : 'Inactive')}</Badge></TableCell>
+                                             <TableCell><Badge variant={statusBadgeVariant}>{statusText}</Badge></TableCell>
                                              <TableCell className="text-center">{code.authorizedIps.length} / {code.ipLimit}</TableCell>
                                              <TableCell className="text-xs max-w-[300px]">
                                                 {code.authorizedIps.length > 0 ? (
@@ -588,16 +692,16 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
                                                 ) : '-'}
                                              </TableCell>
                                              <TableCell className="whitespace-nowrap text-xs" title={formatTimestamp(code.createdAt)}>{formatRelativeTimestamp(code.createdAt)}</TableCell>
-                                             <TableCell className="whitespace-nowrap text-xs" title={formatTimestamp(code.expiresAt)}>{code.expiresAt ? formatRelativeTimestamp(code.expiresAt) : 'Never'}{isExpired && <span className="text-destructive ml-1">(Expired)</span>}</TableCell>
+                                             <TableCell className="whitespace-nowrap text-xs" title={formatTimestamp(code.expiresAt)}>{code.expiresAt ? formatRelativeTimestamp(code.expiresAt) : 'Never'}{isCodeExpiredByItself && <span className="text-destructive ml-1">(Expired)</span>}</TableCell>
                                              <TableCell className="whitespace-nowrap text-xs" title={formatTimestamp(code.lastAuthorizedAt)}>{formatRelativeTimestamp(code.lastAuthorizedAt)}</TableCell>
                                              {isSudoByEnv && <TableCell className="text-xs">{administrators.find(a => a.id === code.generatedByAdminId)?.username || code.generatedByAdminId}</TableCell>}
                                              <TableCell className="max-w-[150px] truncate text-xs" title={code.notes || undefined}>{code.notes || '-'}</TableCell>
                                              <TableCell className="text-right space-x-1 whitespace-nowrap">
-                                                  <Button variant="ghost" size="icon" className="h-6 w-6 text-blue-600" onClick={() => handleOpenRenewModal(code)} disabled={isProcessingThis || isPending || !canModifyThisCode || !canRenewCodeCheck()} title="Renew Code"><CalendarPlus className="h-4 w-4" /></Button>
-                                                  <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground" onClick={() => handleOpenEditCodeModal(code)} disabled={isProcessingThis || isPending || !canModifyThisCode} title="Edit Code"><Pencil className="h-4 w-4" /></Button>
-                                                  {code.authorizedIps.length > 0 && <Button variant="ghost" size="icon" className="h-6 w-6 text-orange-500" onClick={() => handleClearAllIps(code.id)} disabled={isProcessingThis || isPending || !canModifyThisCode} title="Clear All Authorized IPs"><WifiOff className="h-4 w-4" /></Button>}
-                                                  <Button variant="ghost" size="icon" className={`h-6 w-6 ${code.isActive && !isExpired ? 'text-red-600' : 'text-green-600'}`} onClick={() => handleToggleCodeStatus(code)} disabled={isProcessingThis || isPending || !canModifyThisCode || (isExpired && code.isActive)} title={code.isActive && !isExpired ? "Deactivate" : (isExpired ? "Expired" : "Reactivate")}>{code.isActive && !isExpired ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}</Button>
-                                                  <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" disabled={isProcessingThis || isPending || !canModifyThisCode} title="Delete Code" onClick={() => { setDeletingCode(code); setIsDeleteCodeAlertOpen(true);}}><Trash2 className="h-4 w-4" /></Button>
+                                                  <Button variant="ghost" size="icon" className="h-6 w-6 text-blue-600" onClick={() => handleOpenRenewModal(code)} disabled={isProcessingThis || isPending || !canModifyThisCodeByLoggedInAdmin || !canRenewCodeCheck()} title="Renew Code"><CalendarPlus className="h-4 w-4" /></Button>
+                                                  <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground" onClick={() => handleOpenEditCodeModal(code)} disabled={isProcessingThis || isPending || !canModifyThisCodeByLoggedInAdmin} title="Edit Code"><Pencil className="h-4 w-4" /></Button>
+                                                  {code.authorizedIps.length > 0 && <Button variant="ghost" size="icon" className="h-6 w-6 text-orange-500" onClick={() => handleClearAllIps(code.id)} disabled={isProcessingThis || isPending || !canModifyThisCodeByLoggedInAdmin} title="Clear All Authorized IPs"><WifiOff className="h-4 w-4" /></Button>}
+                                                  <Button variant="ghost" size="icon" className={`h-6 w-6 ${code.isActive && !isCodeExpiredByItself ? 'text-red-600' : 'text-green-600'}`} onClick={() => handleToggleCodeStatus(code)} disabled={isProcessingThis || isPending || !canModifyThisCodeByLoggedInAdmin || (isCodeExpiredByItself && code.isActive) || isGeneratingAdminAccountExpired} title={code.isActive && !isCodeExpiredByItself ? "Deactivate" : (isCodeExpiredByItself ? "Expired" : "Reactivate")}>{code.isActive && !isCodeExpiredByItself ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}</Button>
+                                                  <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" disabled={isProcessingThis || isPending || !canModifyThisCodeByLoggedInAdmin} title="Delete Code" onClick={() => { setDeletingCode(code); setIsDeleteCodeAlertOpen(true);}}><Trash2 className="h-4 w-4" /></Button>
                                              </TableCell>
                                          </TableRow>
                                      );
@@ -612,7 +716,7 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
 
             <TabsContent value="generate">
                 <Card className="w-full max-w-md mx-auto shadow-lg rounded-xl border border-border">
-                    <CardHeader><CardTitle>Generate New Access Code</CardTitle><CardDescription>Create a new, active code. Subject to your quotas if applicable.</CardDescription></CardHeader>
+                    <CardHeader><CardTitle>Generate New Access Code</CardTitle><CardDescription>Create a new, active code. Subject to your IP allocation quota if applicable. Your admin account must be active.</CardDescription></CardHeader>
                     <CardContent>
                          <Form {...generateCodeForm}><form onSubmit={generateCodeForm.handleSubmit(handleGenerateCode)} className="space-y-6">
                             <div className="grid grid-cols-2 gap-4">
@@ -621,8 +725,9 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
                             </div>
                             <FormField control={generateCodeForm.control} name="ipLimit" render={({ field }) => ( <FormItem><FormLabel>Max Authorized IPs</FormLabel><FormControl><Input type="number" min="1" {...field} disabled={isPending || !canGenerateCode()} /></FormControl><FormDescription>Simultaneous IPs allowed.</FormDescription><FormMessage /></FormItem> )} />
                             <FormField control={generateCodeForm.control} name="notes" render={({ field }) => ( <FormItem><FormLabel>Notes (Optional)</FormLabel><FormControl><Textarea placeholder="e.g., User reference" {...field} rows={3} disabled={isPending || !canGenerateCode()} /></FormControl><FormMessage /></FormItem> )} />
-                            <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isPending || processingId === 'generate' || !canGenerateCode()}>{isPending && processingId === 'generate' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlusCircle className="mr-2 h-4 w-4" />} Generate Code</Button>
-                            {!isSudoByEnv && !canGenerateCode() && <p className="text-sm text-destructive text-center mt-2">Cannot generate code: Quota limits (IPs or Days) would be exceeded.</p>}
+                            <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isPending || processingId === 'generate' || !canGenerateCode() || (isNonSudoAdminExpired && loggedInAdmin.role === 'admin') }>{isPending && processingId === 'generate' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlusCircle className="mr-2 h-4 w-4" />} Generate Code</Button>
+                            {!isSudoByEnv && !canGenerateCode() && !(isNonSudoAdminExpired && loggedInAdmin.role === 'admin') && <p className="text-sm text-destructive text-center mt-2">Cannot generate code: IP allocation quota would be exceeded.</p>}
+                            {(isNonSudoAdminExpired && loggedInAdmin.role === 'admin') && <p className="text-sm text-destructive text-center mt-2">Cannot generate code: Your admin account is expired.</p>}
                          </form></Form>
                          {generatedCode && ( <div className="mt-6 p-4 border rounded-md bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-700">
                             <p className="text-sm font-medium text-green-800 dark:text-green-200">Generated Active Code:</p>
@@ -668,7 +773,7 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
 
             {isSudoByEnv && <TabsContent value="admins">
                 <Card className="w-full shadow-lg rounded-xl border border-border">
-                    <CardHeader><div className="flex justify-between items-center"><div><CardTitle>Manage Administrators ({administrators.length})</CardTitle><CardDescription>Create and manage non-sudo administrator accounts and their quotas.</CardDescription></div><Button onClick={() => handleOpenManageAdminModal(null)} disabled={isPending}><UserPlus className="mr-2 h-4 w-4" /> Add Administrator</Button></div></CardHeader>
+                    <CardHeader><div className="flex justify-between items-center"><div><CardTitle>Manage Administrators ({administrators.length})</CardTitle><CardDescription>Create and manage non-sudo administrator accounts, their IP quotas, and account validity.</CardDescription></div><Button onClick={() => handleOpenManageAdminModal(null)} disabled={isPending}><UserPlus className="mr-2 h-4 w-4" /> Add Administrator</Button></div></CardHeader>
                     <CardContent>
                          {(loadingData) && administrators.length === 0 ? ( <div className="flex justify-center py-8"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
                          ) : administrators.length === 0 ? ( <p className="text-center text-muted-foreground py-8">No non-sudo administrators found.</p>
@@ -677,25 +782,30 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
                              <Table>
                                  <TableHeader><TableRow>
                                      <TableHead>Username</TableHead><TableHead>Status</TableHead>
-                                     <TableHead>IPs Quota</TableHead><TableHead>Days Quota</TableHead>
-                                     <TableHead>Created</TableHead><TableHead>Notes</TableHead>
+                                     <TableHead>IPs Quota</TableHead><TableHead>Account Expires At</TableHead>
+                                     <TableHead>Created/Term Start</TableHead><TableHead>Notes</TableHead>
                                      <TableHead className="text-right">Actions</TableHead>
                                  </TableRow></TableHeader>
                                  <TableBody>
                                      {administrators.map((admin) => {
                                          const isProcessingThis = processingId === admin.id && isPending;
                                          const ipQuotaText = admin.maxAuthorizedIpsQuota === null ? 'Unlimited' : `${admin.currentAuthorizedIpsAllocated} / ${admin.maxAuthorizedIpsQuota}`;
-                                         const dayQuotaText = admin.maxCodeGenerationDays === null ? 'Unlimited' : `${admin.currentCodeGenerationDaysUsed} / ${admin.maxCodeGenerationDays}`;
+                                         const isAdminAccountActuallyExpired = admin.adminAccountExpiresAt ? isBefore(parseISO(admin.adminAccountExpiresAt), new Date()) : false;
+                                         const accountStatusText = admin.isActive ? (isAdminAccountActuallyExpired ? 'Expired' : 'Active') : 'Inactive';
+                                         const accountStatusBadgeVariant : "default" | "secondary" | "destructive" = admin.isActive ? (isAdminAccountActuallyExpired ? 'destructive' : 'default') : 'secondary';
+
+
                                          return (
                                              <TableRow key={admin.id} className={isProcessingThis ? 'opacity-50 pointer-events-none' : ''}>
                                                  <TableCell>{admin.username}</TableCell>
-                                                 <TableCell><Badge variant={admin.isActive ? 'default' : 'secondary'}>{admin.isActive ? 'Active' : 'Inactive'}</Badge></TableCell>
+                                                 <TableCell><Badge variant={accountStatusBadgeVariant}>{accountStatusText}</Badge></TableCell>
                                                  <TableCell>{ipQuotaText}</TableCell>
-                                                 <TableCell>{dayQuotaText}</TableCell>
+                                                 <TableCell className="whitespace-nowrap text-xs" title={formatTimestamp(admin.adminAccountExpiresAt)}>{admin.adminAccountExpiresAt ? formatRelativeTimestamp(admin.adminAccountExpiresAt) : 'Never'}</TableCell>
                                                  <TableCell className="whitespace-nowrap text-xs" title={formatTimestamp(admin.createdAt)}>{formatRelativeTimestamp(admin.createdAt)}</TableCell>
                                                  <TableCell className="max-w-[150px] truncate text-xs" title={admin.notes || undefined}>{admin.notes || '-'}</TableCell>
                                                  <TableCell className="text-right space-x-1">
-                                                     <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground" onClick={() => handleOpenManageAdminModal(admin)} disabled={isProcessingThis || isPending} title="Edit Admin"><Edit3 className="h-4 w-4" /></Button>
+                                                     <Button variant="ghost" size="icon" className="h-6 w-6 text-blue-500" onClick={() => handleOpenRenewAdminModal(admin)} disabled={isProcessingThis || isPending} title="Renew Admin Account"><CalendarClock className="h-4 w-4" /></Button>
+                                                     <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground" onClick={() => handleOpenManageAdminModal(admin)} disabled={isProcessingThis || isPending} title="Edit Admin"><UserCog className="h-4 w-4" /></Button>
                                                      <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" disabled={isProcessingThis || isPending || admin.id === loggedInAdmin.id} title="Delete Admin" onClick={() => {setDeletingAdmin(admin); setIsDeleteAdminAlertOpen(true);}}><Trash2 className="h-4 w-4" /></Button>
                                                  </TableCell>
                                              </TableRow>
@@ -713,15 +823,15 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
          {/* Edit Code Modal */}
          <Dialog open={isEditCodeModalOpen} onOpenChange={(isOpen) => { if (!isPending) { setIsEditCodeModalOpen(isOpen); if (!isOpen) setEditingCode(null); }}}>
             <DialogContent className="sm:max-w-[425px]">
-                 <DialogHeader><DialogTitle>Edit Code: {editingCode?.code}</DialogTitle><DialogDescription>Modify expiry, IP limit, and notes. Click save.</DialogDescription></DialogHeader>
+                 <DialogHeader><DialogTitle>Edit Code: {editingCode?.code}</DialogTitle><DialogDescription>Modify IP limit and notes. Expiry changed via Renew. Click save.</DialogDescription></DialogHeader>
                 {editingCode && ( <Form {...editCodeForm}><form onSubmit={editCodeForm.handleSubmit(handleUpdateCode)} className="grid gap-4 py-4">
-                    { /* Sudo admins can edit expiry directly, non-sudo must use Renew for day quota management */ }
-                    { isSudoByEnv &&
-                        <FormField control={editCodeForm.control} name="expiresAt" render={({ field }) => ( <FormItem><FormLabel>Expires At (Sudo only)</FormLabel><FormControl><Input type="text" placeholder="YYYY-MM-DDTHH:mm:ss.sssZ or empty" {...field} disabled={isPending} /></FormControl><FormDescription>Leave empty for unlimited.</FormDescription><FormMessage /></FormItem> )}/>
-                    }
-                    <FormField control={editCodeForm.control} name="ipLimit" render={({ field }) => ( <FormItem><FormLabel>Max Authorized IPs</FormLabel><FormControl><Input type="number" min="1" {...field} disabled={isPending} /></FormControl><FormDescription>Simultaneous IPs allowed.</FormDescription><FormMessage /></FormItem> )} />
-                    <FormField control={editCodeForm.control} name="notes" render={({ field }) => ( <FormItem><FormLabel>Notes</FormLabel><FormControl><Textarea placeholder="Admin notes..." {...field} rows={3} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
-                    <DialogFooter><DialogClose asChild><Button type="button" variant="outline" disabled={isPending}>Cancel</Button></DialogClose><Button type="submit" disabled={isPending || (isPending && processingId === editingCode.id)}>{isPending && processingId === editingCode.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Save</Button></DialogFooter>
+                    { /* Sudo admins can edit expiry directly, non-sudo must use Renew. For now, simplifying to Renew only. */ }
+                     {isSudoByEnv && (
+                        <FormField control={editCodeForm.control} name="expiresAt" render={({ field }) => ( <FormItem><FormLabel>Expires At (Sudo Only - YYYY-MM-DDTHH:mm:ss.sssZ)</FormLabel><FormControl><Input type="text" placeholder="Empty for unlimited" {...field} value={field.value ?? ''} onChange={e => field.onChange(e.target.value === '' ? null : e.target.value)} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
+                     )}
+                    <FormField control={editCodeForm.control} name="ipLimit" render={({ field }) => ( <FormItem><FormLabel>Max Authorized IPs</FormLabel><FormControl><Input type="number" min="1" {...field} disabled={isPending || (isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && loggedInAdmin.id === editingCode.generatedByAdminId)} /></FormControl><FormDescription>Simultaneous IPs allowed.</FormDescription><FormMessage /></FormItem> )} />
+                    <FormField control={editCodeForm.control} name="notes" render={({ field }) => ( <FormItem><FormLabel>Notes</FormLabel><FormControl><Textarea placeholder="Admin notes..." {...field} rows={3} disabled={isPending || (isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && loggedInAdmin.id === editingCode.generatedByAdminId)} /></FormControl><FormMessage /></FormItem> )}/>
+                    <DialogFooter><DialogClose asChild><Button type="button" variant="outline" disabled={isPending}>Cancel</Button></DialogClose><Button type="submit" disabled={isPending || (isPending && processingId === editingCode.id) || (isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && loggedInAdmin.id === editingCode.generatedByAdminId)}>{isPending && processingId === editingCode.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Save</Button></DialogFooter>
                 </form></Form> )}
              </DialogContent>
          </Dialog>
@@ -729,15 +839,15 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
         {/* Renew Code Modal */}
          <Dialog open={isRenewModalOpen} onOpenChange={(isOpen) => { if (!isPending) { setIsRenewModalOpen(isOpen); if (!isOpen) setRenewingCode(null); }}}>
             <DialogContent className="sm:max-w-[425px]">
-                <DialogHeader><DialogTitle>Renew Code: {renewingCode?.code}</DialogTitle><DialogDescription>Extend validity. Code will be activated if not already. Subject to day quota if applicable.</DialogDescription></DialogHeader>
+                <DialogHeader><DialogTitle>Renew Code: {renewingCode?.code}</DialogTitle><DialogDescription>Extend validity. Code will be activated if not already. Admin account must be active.</DialogDescription></DialogHeader>
                 {renewingCode && ( <Form {...renewCodeForm}><form onSubmit={renewCodeForm.handleSubmit(handleRenewCode)} className="grid gap-4 py-4">
                     <div className="grid grid-cols-2 gap-4">
-                    <FormField control={renewCodeForm.control} name="renewalValue" render={({ field }) => ( <FormItem><FormLabel>Extend by</FormLabel><FormControl><Input type="number" min="1" {...field} disabled={isPending || !canRenewCodeCheck()} /></FormControl><FormMessage /></FormItem> )}/>
-                    <FormField control={renewCodeForm.control} name="renewalUnit" render={({ field }) => ( <FormItem><FormLabel>Unit</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value} disabled={isPending || !canRenewCodeCheck()}><FormControl><SelectTrigger><SelectValue placeholder="Select unit" /></SelectTrigger></FormControl><SelectContent><SelectItem value="days">Days</SelectItem><SelectItem value="months">Months</SelectItem><SelectItem value="years">Years</SelectItem></SelectContent></Select><FormMessage /></FormItem> )}/>
+                    <FormField control={renewCodeForm.control} name="renewalValue" render={({ field }) => ( <FormItem><FormLabel>Extend by</FormLabel><FormControl><Input type="number" min="0" {...field} disabled={isPending || !canRenewCodeCheck() || (isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && loggedInAdmin.id === renewingCode.generatedByAdminId) } /></FormControl><FormMessage /></FormItem> )}/>
+                    <FormField control={renewCodeForm.control} name="renewalUnit" render={({ field }) => ( <FormItem><FormLabel>Unit</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value} disabled={isPending || !canRenewCodeCheck() || (isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && loggedInAdmin.id === renewingCode.generatedByAdminId)}><FormControl><SelectTrigger><SelectValue placeholder="Select unit" /></SelectTrigger></FormControl><SelectContent><SelectItem value="days">Days</SelectItem><SelectItem value="months">Months</SelectItem><SelectItem value="years">Years</SelectItem></SelectContent></Select><FormMessage /></FormItem> )}/>
                     </div>
-                    <FormDescription>Current expiry: {renewingCode.expiresAt ? formatTimestamp(renewingCode.expiresAt) : 'Never'}</FormDescription>
-                     {!isSudoByEnv && !canRenewCodeCheck() && <p className="text-sm text-destructive text-center">Cannot renew: Day quota would be exceeded.</p>}
-                     <DialogFooter><DialogClose asChild><Button type="button" variant="outline" disabled={isPending}>Cancel</Button></DialogClose><Button type="submit" disabled={isPending || (isPending && processingId === renewingCode.id) || !canRenewCodeCheck()}>{isPending && processingId === renewingCode.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <CalendarPlus className="mr-2 h-4 w-4" />}Renew</Button></DialogFooter>
+                    <FormDescription>Current expiry: {renewingCode.expiresAt ? formatTimestamp(renewingCode.expiresAt) : 'Never'}. 0 days for unlimited.</FormDescription>
+                     {(isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && loggedInAdmin.id === renewingCode.generatedByAdminId) && <p className="text-sm text-destructive text-center">Cannot renew: Your admin account is expired.</p>}
+                     <DialogFooter><DialogClose asChild><Button type="button" variant="outline" disabled={isPending}>Cancel</Button></DialogClose><Button type="submit" disabled={isPending || (isPending && processingId === renewingCode.id) || !canRenewCodeCheck() || (isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && loggedInAdmin.id === renewingCode.generatedByAdminId)}>{isPending && processingId === renewingCode.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <CalendarPlus className="mr-2 h-4 w-4" />}Renew</Button></DialogFooter>
                 </form></Form> )}
             </DialogContent>
          </Dialog>
@@ -746,11 +856,11 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
         <AlertDialog open={isDeleteCodeAlertOpen} onOpenChange={setIsDeleteCodeAlertOpen}>
             <AlertDialogContent>
                 <AlertDialogHeader><AlertDialogTitle className="flex items-center"><AlertTriangle className="text-destructive mr-2 h-5 w-5" />Confirm Deletion</AlertDialogTitle>
-                    <AlertDialogDescription>Delete code <span className="font-bold">{deletingCode?.code}</span>? All its authorized IPs will be removed from ControlD. This action cannot be undone. IP and Day quotas will be refunded if applicable.</AlertDialogDescription>
+                    <AlertDialogDescription>Delete code <span className="font-bold">{deletingCode?.code}</span>? All its authorized IPs will be removed from ControlD. This action cannot be undone. IP quota will be refunded if applicable.</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     <AlertDialogCancel onClick={() => {setDeletingCode(null); setIsDeleteCodeAlertOpen(false);}} disabled={isPending || (isPending && processingId === deletingCode?.id)}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction className="bg-destructive hover:bg-destructive/90" onClick={handleDeleteCodeConfirmation} disabled={isPending || (isPending && processingId === deletingCode?.id)}>{isPending && processingId === deletingCode?.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Delete Code</AlertDialogAction>
+                    <AlertDialogAction className="bg-destructive hover:bg-destructive/90" onClick={handleDeleteCodeConfirmation} disabled={isPending || (isPending && processingId === deletingCode?.id) || (isNonSudoAdminExpired && loggedInAdmin.role === 'admin' && deletingCode && loggedInAdmin.id === deletingCode.generatedByAdminId)}>{isPending && processingId === deletingCode?.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Delete Code</AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>
@@ -792,19 +902,41 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
                 <Form {...manageAdminForm}><form onSubmit={manageAdminForm.handleSubmit(handleSaveAdministrator)} className="space-y-4 py-4">
                     <FormField control={manageAdminForm.control} name="username" render={({ field }) => ( <FormItem><FormLabel>Username</FormLabel><FormControl><Input placeholder="admin_user_1" {...field} disabled={isPending || !!editingAdmin} /></FormControl>{!!editingAdmin && <FormDescription className="text-xs">Username cannot be changed after creation.</FormDescription>}<FormMessage /></FormItem> )}/>
                     <FormField control={manageAdminForm.control} name="password" render={({ field }) => ( <FormItem><FormLabel>{editingAdmin ? 'New Password (Optional)' : 'Password'}</FormLabel><FormControl><Input type="password" placeholder={editingAdmin ? 'Leave blank to keep current' : 'Min. 6 characters'} {...field} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
-                    <FormField control={manageAdminForm.control} name="maxAuthorizedIpsQuota" render={({ field }) => ( <FormItem><FormLabel>Max Authorized IPs Quota</FormLabel><FormControl><Input type="number" min="0" placeholder="e.g., 100 or empty for unlimited" {...field} value={field.value === null ? '' : String(field.value)} onChange={e => field.onChange(e.target.value === '' ? null : Number(e.target.value))} disabled={isPending} /></FormControl><FormDescription>Total authorized IP slots this admin can allocate. Empty or 0 for unlimited.</FormDescription><FormMessage /></FormItem> )}/>
-                    <FormField control={manageAdminForm.control} name="maxCodeGenerationDays" render={({ field }) => ( <FormItem><FormLabel>Max Code Days Quota</FormLabel><FormControl><Input type="number" min="0" placeholder="e.g., 365 or empty for unlimited" {...field} value={field.value === null ? '' : String(field.value)} onChange={e => field.onChange(e.target.value === '' ? null : Number(e.target.value))} disabled={isPending} /></FormControl><FormDescription>Total days value this admin can assign across all codes. Empty or 0 for unlimited.</FormDescription><FormMessage /></FormItem> )}/>
-                    <FormField control={manageAdminForm.control} name="isActive" render={({ field }) => ( <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm"><div className="space-y-0.5"><FormLabel>Active Status</FormLabel><FormDescription>Allow this admin to log in and generate codes.</FormDescription></div><FormControl><Controller name="isActive" control={manageAdminForm.control} render={({ field: controllerField }) => (<Switch checked={controllerField.value} onCheckedChange={controllerField.onChange} disabled={isPending} /> )} /></FormControl></FormItem> )}/>
+                    <FormField control={manageAdminForm.control} name="maxAuthorizedIpsQuota" render={({ field }) => ( <FormItem><FormLabel>Max Authorized IPs Quota</FormLabel><FormControl><Input type="number" min="0" placeholder="e.g., 100 or empty for unlimited" {...field} value={field.value === null ? '' : String(field.value)} onChange={e => field.onChange(e.target.value === '' ? null : Number(e.target.value))} disabled={isPending} /></FormControl><FormDescription>Total authorized IP slots this admin can allocate. Empty for unlimited.</FormDescription><FormMessage /></FormItem> )}/>
+                    {!editingAdmin && (<div className="grid grid-cols-2 gap-4">
+                        <FormField control={manageAdminForm.control} name="accountValidityValue" render={({ field }) => ( <FormItem><FormLabel>Account Validity</FormLabel><FormControl><Input type="number" min="0" {...field} disabled={isPending} /></FormControl><FormDescription>0 for unlimited (days only).</FormDescription><FormMessage /></FormItem> )}/>
+                        <FormField control={manageAdminForm.control} name="accountValidityUnit" render={({ field }) => ( <FormItem><FormLabel>Unit</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value} disabled={isPending}><FormControl><SelectTrigger><SelectValue placeholder="Select unit" /></SelectTrigger></FormControl><SelectContent><SelectItem value="days">Days</SelectItem><SelectItem value="months">Months</SelectItem><SelectItem value="years">Years</SelectItem></SelectContent></Select><FormMessage /></FormItem> )}/>
+                    </div>)}
+                    {editingAdmin && <FormDescription>To change account expiry, use the "Renew Admin Account" action from the table.</FormDescription>}
+                    <FormField control={manageAdminForm.control} name="isActive" render={({ field }) => ( <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm"><div className="space-y-0.5"><FormLabel>Active Status</FormLabel><FormDescription>Allow this admin to log in and manage codes.</FormDescription></div><FormControl><Controller name="isActive" control={manageAdminForm.control} render={({ field: controllerField }) => (<Switch checked={controllerField.value} onCheckedChange={controllerField.onChange} disabled={isPending} /> )} /></FormControl></FormItem> )}/>
                     <FormField control={manageAdminForm.control} name="notes" render={({ field }) => ( <FormItem><FormLabel>Notes (Optional)</FormLabel><FormControl><Textarea placeholder="Internal notes about this admin..." {...field} rows={3} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
                     <DialogFooter><DialogClose asChild><Button type="button" variant="outline" disabled={isPending}>Cancel</Button></DialogClose><Button type="submit" disabled={isPending}>{isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : (editingAdmin ? 'Save Changes' : 'Create Administrator')}</Button></DialogFooter>
                 </form></Form>
             </DialogContent>
         </Dialog>}
+        
+        {/* Renew Admin Account Modal (Sudo Only) */}
+        {isSudoByEnv && renewingAdmin && <Dialog open={isRenewAdminModalOpen} onOpenChange={(isOpen) => { if (!isPending) { setIsRenewAdminModalOpen(isOpen); if (!isOpen) setRenewingAdmin(null);}}}>
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader><DialogTitle>Renew Admin Account: {renewingAdmin.username}</DialogTitle>
+                    <DialogDescription>Extend the validity of this administrator's account.</DialogDescription>
+                </DialogHeader>
+                <Form {...renewAdminForm}><form onSubmit={renewAdminForm.handleSubmit(handleRenewAdminAccount)} className="space-y-4 py-4">
+                     <div className="grid grid-cols-2 gap-4">
+                        <FormField control={renewAdminForm.control} name="renewalValue" render={({ field }) => ( <FormItem><FormLabel>Extend by</FormLabel><FormControl><Input type="number" min="0" {...field} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
+                        <FormField control={renewAdminForm.control} name="renewalUnit" render={({ field }) => ( <FormItem><FormLabel>Unit</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value} disabled={isPending}><FormControl><SelectTrigger><SelectValue placeholder="Select unit" /></SelectTrigger></FormControl><SelectContent><SelectItem value="days">Days</SelectItem><SelectItem value="months">Months</SelectItem><SelectItem value="years">Years</SelectItem></SelectContent></Select><FormMessage /></FormItem> )}/>
+                    </div>
+                    <FormDescription>Current account expiry: {formatTimestamp(renewingAdmin.adminAccountExpiresAt)}. Use 0 days for unlimited.</FormDescription>
+                    <DialogFooter><DialogClose asChild><Button type="button" variant="outline" disabled={isPending}>Cancel</Button></DialogClose><Button type="submit" disabled={isPending || (isPending && processingId === renewingAdmin.id)}>{isPending && processingId === renewingAdmin.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <CalendarClock className="mr-2 h-4 w-4" />}Renew Account</Button></DialogFooter>
+                </form></Form>
+            </DialogContent>
+        </Dialog>}
+
 
         {isSudoByEnv && <AlertDialog open={isDeleteAdminAlertOpen} onOpenChange={setIsDeleteAdminAlertOpen}>
             <AlertDialogContent>
                 <AlertDialogHeader><AlertDialogTitle className="flex items-center"><AlertTriangle className="text-destructive mr-2 h-5 w-5" />Confirm Admin Deletion</AlertDialogTitle>
-                    <AlertDialogDescription>Delete administrator "<span className="font-bold">{deletingAdmin?.username}</span>"? Codes generated by this admin will remain but become orphaned (or attributable to a 'deleted_admin' ID). This action cannot be undone.</AlertDialogDescription>
+                    <AlertDialogDescription>Delete administrator "<span className="font-bold">{deletingAdmin?.username}</span>"? Codes generated by this admin will become inactive if their account was the enabler. This action cannot be undone.</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     <AlertDialogCancel onClick={() => {setDeletingAdmin(null); setIsDeleteAdminAlertOpen(false);}} disabled={isPending || (isPending && processingId === deletingAdmin?.id)}>Cancel</AlertDialogCancel>
@@ -818,26 +950,33 @@ export default function AdminDashboardContent({ loggedInAdmin, onLogout, onSessi
 }
 
 // Helper function to read administrators from data file - can be removed if getAdministratorsAction is always used
+// For now, keeping it as it might be used internally by onSessionUpdate for simplicity
 async function readAdministrators(): Promise<AdministratorData[]> {
   try {
+    // This path is relative to where actions.ts is executed, typically project root.
+    // For client-side components, this direct fs access won't work.
+    // This helper is problematic if called from client context.
+    // For now, assuming it's only practically used by server actions or server-side data fetching for session update.
     const filePath = path.join(process.cwd(), 'data', 'administrators.json');
     const fileContent = await fs.readFile(filePath, 'utf-8');
     const admins = JSON.parse(fileContent);
     if (!Array.isArray(admins)) return [];
-    return admins.map((admin: any) => ({
+    return admins.map((admin: any) => ({ // Map to ensure all fields, including new ones, are present
         id: admin.id || uuidv4(),
         username: admin.username || '',
-        password: admin.password || '',
-        role: admin.role === 'admin' ? 'admin' : 'admin',
+        password: admin.password || '', // Still plain text
+        role: admin.role || 'admin',
         maxAuthorizedIpsQuota: admin.maxAuthorizedIpsQuota ?? null,
         currentAuthorizedIpsAllocated: admin.currentAuthorizedIpsAllocated ?? 0,
-        maxCodeGenerationDays: admin.maxCodeGenerationDays ?? null,
-        currentCodeGenerationDaysUsed: admin.currentCodeGenerationDaysUsed ?? 0,
+        adminAccountExpiresAt: admin.adminAccountExpiresAt || null,
         isActive: typeof admin.isActive === 'boolean' ? admin.isActive : false,
         createdAt: admin.createdAt || new Date(0).toISOString(),
         notes: admin.notes || '',
     }));
   } catch (error) {
-    return [];
+    console.error("Error reading administrators file (local helper):", error);
+    return []; // Return empty or throw, depending on desired error handling
   }
 }
+
+    
