@@ -44,7 +44,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Copy, PlusCircle, RefreshCw, PowerOff, Power, Pencil, Trash2, AlertTriangle, CalendarPlus, Edit3, WifiOff, Server, ListChecks } from 'lucide-react';
-import { formatDistanceToNow, format, isBefore, parseISO, isValid as isValidDate, formatISO } from 'date-fns';
+import { formatDistanceToNow, format, isBefore, parseISO, isValid as isValidDate, formatISO, addDays, isFuture } from 'date-fns';
 import {
     getAccessCodesAction,
     generateAccessCodeAction,
@@ -112,7 +112,7 @@ export default function AdminDashboardContent() {
 
   const generateCodeForm = useForm<z.infer<typeof generateCodeSchema>>({ resolver: zodResolver(generateCodeSchema), defaultValues: { validityDays: 30, ipLimit: 1, notes: '' } });
   const editCodeForm = useForm<z.infer<typeof editCodeSchema>>();
-  const renewCodeForm = useForm<z.infer<typeof renewCodeSchema>>({ defaultValues: { renewalDays: 30 } });
+  const renewCodeForm = useForm<z.infer<typeof renewCodeSchema>>({ defaultValues: { renewalDays: 1 } }); // Changed default to 1
   const deviceConfigForm = useForm<z.infer<typeof deviceConfigSchema>>();
 
   const fetchData = async () => {
@@ -127,7 +127,7 @@ export default function AdminDashboardContent() {
     } catch (error) { toast({ title: 'Error', description: 'An unexpected error occurred while fetching data.', variant: 'destructive' });
     } finally { setLoadingData(false); }
   };
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { fetchData(); }, [toast]); // Added toast to dependency array
 
   const handleGenerateCode = async (values: z.infer<typeof generateCodeSchema>) => {
     startTransition(async () => {
@@ -179,7 +179,7 @@ export default function AdminDashboardContent() {
 
   const handleOpenRenewModal = (code: AccessCodeData) => {
     setRenewingCode(code);
-    renewCodeForm.reset({ renewalDays: 30 });
+    renewCodeForm.reset({ renewalDays: 1 }); // Ensure reset also uses 1
     setIsRenewModalOpen(true);
   };
 
@@ -467,6 +467,5 @@ export default function AdminDashboardContent() {
      </main>
   );
 }
-
 
     
