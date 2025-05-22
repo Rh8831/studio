@@ -320,7 +320,7 @@ async function _callControlDApi(method: 'POST' | 'DELETE', ipAddress: string, de
     return { success: false, message: 'Server configuration error: Missing Device ID for API call.' };
   }
 
-  const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/; // Corrected: \. instead of \\.
+  const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/; 
   if (!ipRegex.test(ipAddress)) {
       return { success: false, message: 'Invalid IP address format provided to API call.' };
   }
@@ -392,7 +392,7 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
    if (!accessCode || !newIpAddress || !targetDeviceId) {
         return { success: false, message: 'Access code, IP address, and target device are required.' };
    }
-   const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/; // Corrected: \. instead of \\.
+   const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/; 
    if (!ipRegex.test(newIpAddress)) {
        return { success: false, message: 'The provided IP address format is invalid.' };
    }
@@ -530,7 +530,7 @@ export async function addDeviceConfigAction(
     if (!/^[a-zA-Z0-9]{10,}$/.test(deviceId)) {
         return { success: false, message: 'Invalid ControlD Device ID format. Must be alphanumeric and at least 10 characters.' };
     }
-    const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/; // Corrected: \. instead of \\.
+    const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/; 
     if (!ipRegex.test(primaryDns)) return { success: false, message: 'Invalid Primary DNS IP format.'};
     if (!ipRegex.test(secondaryDns)) return { success: false, message: 'Invalid Secondary DNS IP format.'};
 
@@ -569,7 +569,7 @@ export async function updateDeviceConfigAction(
 ): Promise<{ success: boolean; message: string }> {
     if (!id) return { success: false, message: 'Device internal ID is required.' };
 
-    const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/; // Corrected: \. instead of \\.
+    const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/; 
     if (updates.primaryDns && !ipRegex.test(updates.primaryDns)) return { success: false, message: 'Invalid Primary DNS IP format.'};
     if (updates.secondaryDns && !ipRegex.test(updates.secondaryDns)) return { success: false, message: 'Invalid Secondary DNS IP format.'};
     
@@ -971,14 +971,7 @@ export async function getAccessCodesAction(actingAdmin: AdminSessionData | null)
     if (!actingAdmin) return {success: false, codes: [], message: "Not authenticated."};
     try {
         let codes = await readAccessCodes();
-        // Cleanup expired codes (this should be done by the Sudo Admin or a cron job, not tied to every get request)
-        // For now, keeping it simple and letting Sudo admin trigger it if needed or implicitly via deleteAccessCodeAction for expired codes
-        // const cleanup = await cleanupExpiredCodesAction(codes, actingAdmin); 
-        // if (!cleanup.success || cleanup.codesDeleted > 0 || cleanup.ipsDeleted > 0) {
-        //      codes = await readAccessCodes(); 
-        //      console.log(`Cleanup Result: ${cleanup.message}`);
-        // }
-
+        
         if (actingAdmin.role === 'admin') { 
             codes = codes.filter(code => code.generatedByAdminId === actingAdmin.id);
         }
@@ -1012,7 +1005,7 @@ export async function generateAccessCodeAction(
 
     if (actingAdmin.role === 'admin') {
         let admins = await readAdministrators();
-        const currentAdminData = admins.find(a => a.id === actingAdmin.id); // Get fresh data
+        const currentAdminData = admins.find(a => a.id === actingAdmin.id); 
         if (!currentAdminData) return { success: false, message: 'Admin account not found for quota check.' };
 
         if (!currentAdminData.isActive || (currentAdminData.adminAccountExpiresAt && isBefore(parseISO(currentAdminData.adminAccountExpiresAt), new Date()))) {
@@ -1022,7 +1015,6 @@ export async function generateAccessCodeAction(
         if (currentAdminData.maxAuthorizedIpsQuota !== null && (currentAdminData.currentAuthorizedIpsAllocated + ipLimit) > currentAdminData.maxAuthorizedIpsQuota) {
             return { success: false, message: `IP allocation quota exceeded. Requested: ${ipLimit} IPs, Used: ${currentAdminData.currentAuthorizedIpsAllocated}, Limit: ${currentAdminData.maxAuthorizedIpsQuota}.` };
         }
-        // Day quota for individual code generation is removed, admin account expiry is the new mechanism
     }
 
 
@@ -1058,7 +1050,6 @@ export async function generateAccessCodeAction(
          const adminIndex = admins.findIndex(a => a.id === actingAdmin.id);
          if (adminIndex !== -1) {
              admins[adminIndex].currentAuthorizedIpsAllocated += ipLimit;
-             // Day quota accumulation is removed
              await writeAdministrators(admins);
          }
      }
@@ -1167,12 +1158,11 @@ export async function updateAccessCodeAction(
         let ipLimitDelta = 0;
 
         if (validatedExpiresAt !== undefined && codeToUpdate.expiresAt !== (validatedExpiresAt === null ? "" : validatedExpiresAt) ) {
-             if (actingAdmin.role === 'admin') { // Non-sudo admins cannot change code expiry via direct edit, only renew.
+             if (actingAdmin.role === 'admin') { 
                  return { success: false, message: 'Non-sudo admins can only change code expiry via the Renew action.' };
             }
-            // Sudo admin can change expiry directly
             codeToUpdate.expiresAt = validatedExpiresAt === null ? "" : validatedExpiresAt;
-            codeToUpdate.originalValidityValue = 0; // Mark as direct edit, not renewable from original values
+            codeToUpdate.originalValidityValue = 0; 
             codeToUpdate.originalValidityUnit = 'days';
             changed = true;
         }
@@ -1251,8 +1241,6 @@ export async function renewAccessCodeAction(
             return { success: false, message: 'Unauthorized: You can only renew codes you generated.'};
         }
         
-        // Day quota check for non-sudo admins is removed from individual code renewal. Admin account must be active.
-
         const now = new Date();
         let baseDateForRenewal = new Date(now); 
 
@@ -1271,7 +1259,7 @@ export async function renewAccessCodeAction(
 
         codeToRenew.expiresAt = newExpiryDateISO;
         codeToRenew.isActive = true; 
-        codeToRenew.originalValidityValue = renewalValue; // Store the latest renewal values
+        codeToRenew.originalValidityValue = renewalValue; 
         codeToRenew.originalValidityUnit = renewalUnit;
 
         codes[codeIndex] = codeToRenew;
@@ -1280,8 +1268,6 @@ export async function renewAccessCodeAction(
             return { success: false, message: 'Failed to save renewed code.' };
         }
         
-        // IP and day quotas for admin are handled at code generation/ipLimit update, not simple renewal of code's own expiry
-
         return { success: true, message: `Code renewed for ${renewalValue} ${renewalUnit}.`, newExpiryDate: newExpiryDateISO };
     } catch (e) {
         console.error(`Error in renewAccessCodeAction for ${codeId} with ${renewalValue} ${renewalUnit}:`, e);
@@ -1380,14 +1366,12 @@ export async function deleteAccessCodeAction(actingAdmin: AdminSessionData | nul
             return { success: false, message: `Code IPs cleared from ControlD (if any), but failed to remove the code from local storage. Contact support.` };
         }
 
-        // Adjust quotas if a non-sudo admin (identified by actingAdmin or codeToDelete.generatedByAdminId if actingAdmin is null for cleanup)
         const generatingAdminId = codeToDelete.generatedByAdminId;
         if (generatingAdminId !== 'sudo_env') {
             let admins = await readAdministrators();
             const adminIdx = admins.findIndex(a => a.id === generatingAdminId);
             if (adminIdx !== -1 && admins[adminIdx].role === 'admin') { 
                 admins[adminIdx].currentAuthorizedIpsAllocated = Math.max(0, admins[adminIdx].currentAuthorizedIpsAllocated - codeToDelete.ipLimit);
-                // Day quota refund based on original duration is removed
                 await writeAdministrators(admins);
             }
         }
@@ -1423,7 +1407,7 @@ export async function cleanupExpiredCodesAction(currentCodes?: AccessCodeData[],
 
         if (isExpired) {
             console.log(`Expired code found: ${code.code}. Attempting to delete and de-authorize IPs.`);
-            const deleteResult = await deleteAccessCodeAction(null, code.id); // actingAdmin is null for automated cleanup
+            const deleteResult = await deleteAccessCodeAction(null, code.id); 
             if (deleteResult.success) {
                 codesDeletedCount++;
                 totalIpsDeauthAttempted += code.ipLimit; 
@@ -1462,30 +1446,29 @@ export async function cleanupExpiredCodesAction(currentCodes?: AccessCodeData[],
     };
 }
 
-export async function recalculateAdminUsage(adminId: string): Promise<boolean> {
+export async function recalculateAdminUsage(adminId: string): Promise<{ success: boolean; admin?: AdminSessionData; message?: string }> {
     const allAdmins = await readAdministrators();
     const adminIndex = allAdmins.findIndex(a => a.id === adminId && a.role === 'admin');
     if (adminIndex === -1) {
-        console.warn(`Admin ${adminId} not found or not a non-sudo admin for usage recalculation.`);
-        return false;
+        const message = `Admin ${adminId} not found or not a non-sudo admin for usage recalculation.`;
+        console.warn(message);
+        return { success: false, message };
     }
 
     const adminToUpdate = allAdmins[adminIndex];
     const allCodes = await readAccessCodes();
     
     let newCurrentAuthorizedIpsAllocated = 0;
-    // currentCodeGenerationDaysUsed is no longer tracked this way
-
     allCodes.filter(code => code.generatedByAdminId === adminId).forEach(code => {
         newCurrentAuthorizedIpsAllocated += code.ipLimit;
     });
-
     adminToUpdate.currentAuthorizedIpsAllocated = newCurrentAuthorizedIpsAllocated;
-
-    return writeAdministrators(allAdmins);
-}
-
     
+    const writeSuccess = await writeAdministrators(allAdmins);
+    if (!writeSuccess) {
+        return { success: false, message: "Failed to save updated admin usage." };
+    }
 
-
-
+    const { password, ...sessionData } = adminToUpdate; 
+    return { success: true, admin: sessionData as AdminSessionData };
+}
