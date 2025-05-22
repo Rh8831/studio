@@ -3,18 +3,16 @@
 
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { CheckCircle, ShieldCheck, Zap, Globe, MonitorSmartphone, ArrowRight, KeyRound, Server } from 'lucide-react'; // Added Server
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'; // Removed CardDescription, CardFooter
+import { CheckCircle, ShieldCheck, Zap, Globe, MonitorSmartphone, KeyRound, Wifi, XCircle, Loader2 } from 'lucide-react';
 import Image from 'next/image';
 import { useEffect, useState, useTransition } from 'react';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { authorizeIpWithCodeAction, getDeviceConfigsAction, DeviceConfig } from '@/app/actions'; // Import getDeviceConfigsAction and DeviceConfig
-import { Loader2, Wifi, XCircle } from 'lucide-react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"; // Import Select
-
+import { authorizeIpWithCodeAction, getDeviceConfigsAction, DeviceConfig } from '@/app/actions';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const IP_REGEX = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
 
@@ -23,9 +21,9 @@ export default function Home() {
     const [ipLoading, setIpLoading] = useState(true);
     const [manualIp, setManualIp] = useState<string>('');
     const [accessCode, setAccessCode] = useState('');
-    const [selectedDeviceId, setSelectedDeviceId] = useState<string>(''); // New state for selected device_id
-    const [deviceConfigs, setDeviceConfigs] = useState<DeviceConfig[]>([]); // New state for device list
-    const [loadingDevices, setLoadingDevices] = useState(true); // New state for loading devices
+    const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+    const [deviceConfigs, setDeviceConfigs] = useState<DeviceConfig[]>([]);
+    const [loadingDevices, setLoadingDevices] = useState(true);
 
     const [isAuthorizing, startAuthorizeTransition] = useTransition();
     const [dnsServers, setDnsServers] = useState<string[] | null>(null);
@@ -53,7 +51,7 @@ export default function Home() {
                 if (devicesResult.success) {
                     setDeviceConfigs(devicesResult.devices);
                     if (devicesResult.devices.length > 0) {
-                        setSelectedDeviceId(devicesResult.devices[0].deviceId); // Default to first device
+                        setSelectedDeviceId(devicesResult.devices[0].deviceId);
                     }
                 } else {
                     toast({ title: 'خطا در بارگیری دستگاه‌ها', description: devicesResult.message || 'لیست دستگاه‌ها بارگیری نشد.', variant: 'destructive' });
@@ -73,23 +71,22 @@ export default function Home() {
         setAuthorizationError(null);
         const ipToAuthorize = manualIp.trim() || detectedIp;
 
-        if (!accessCode) {
-            toast({ title: 'خطا', description: 'لطفا کد دسترسی را وارد کنید.', variant: 'destructive' }); return;
-        }
-        if (!ipToAuthorize) {
-            toast({ title: 'خطا', description: 'آدرس IP الزامی است.', variant: 'destructive' }); return;
-        }
-        if (manualIp.trim() && !IP_REGEX.test(manualIp.trim())) {
-            toast({ title: 'IP نامعتبر', description: 'فرمت آدرس IP صحیح نیست.', variant: 'destructive'}); return;
-        }
-        if (!selectedDeviceId) {
-            toast({ title: 'خطا', description: 'لطفا یک دستگاه (پروفایل) را انتخاب کنید.', variant: 'destructive' }); return;
-        }
+        if (!accessCode) { toast({ title: 'خطا', description: 'لطفا کد دسترسی را وارد کنید.', variant: 'destructive' }); return; }
+        if (!ipToAuthorize) { toast({ title: 'خطا', description: 'آدرس IP الزامی است.', variant: 'destructive' }); return; }
+        if (manualIp.trim() && !IP_REGEX.test(manualIp.trim())) { toast({ title: 'IP نامعتبر', description: 'فرمت آدرس IP صحیح نیست.', variant: 'destructive'}); return; }
+        if (!selectedDeviceId) { toast({ title: 'خطا', description: 'لطفا یک دستگاه (پروفایل) را انتخاب کنید.', variant: 'destructive' }); return; }
 
         startAuthorizeTransition(async () => {
             const result = await authorizeIpWithCodeAction(accessCode, ipToAuthorize, selectedDeviceId);
             if (result.success) {
-                setDnsServers(result.dnsServers || ['76.76.2.113', '76.76.10.113']);
+                if (result.dnsServers && result.dnsServers.length > 0) {
+                    setDnsServers(result.dnsServers);
+                } else {
+                    // Handle case where DNS servers might not be configured for the device, though UI should prevent this
+                    const selectedDeviceName = deviceConfigs.find(d => d.deviceId === selectedDeviceId)?.name || 'انتخاب شده';
+                    setDnsServers(null); // Explicitly set to null if no DNS servers
+                    toast({ title: 'موفقیت (بدون DNS)', description: `IP ${ipToAuthorize} تایید شد اما DNS برای دستگاه ${selectedDeviceName} تنظیم نشده است.`, variant: 'warning' });
+                }
                 toast({ title: 'موفقیت!', description: result.message || `آدرس IP ${ipToAuthorize} با موفقیت تایید شد.` });
             } else {
                 setAuthorizationError(result.message || 'خطا در تایید IP.');
@@ -99,7 +96,7 @@ export default function Home() {
     };
 
     const ipForButton = manualIp.trim() || detectedIp;
-    const isLoading = ipLoading || loadingDevices; // Combined loading state
+    const isLoading = ipLoading || loadingDevices;
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -159,14 +156,11 @@ export default function Home() {
                             <Label htmlFor="accessCode">کد دسترسی</Label>
                              <Input id="accessCode" type="text" placeholder="کد دسترسی خود را وارد کنید (مثال: CD-XXXXXXXX)" value={accessCode} onChange={(e) => setAccessCode(e.target.value)} className="text-foreground placeholder:text-muted-foreground text-right" disabled={isAuthorizing} />
                         </div>
-
                          <div className="space-y-2">
                              <Label htmlFor="manualIp">IP برای تایید (اختیاری)</Label>
                              <Input id="manualIp" type="text" placeholder={detectedIp ? `شناسایی شده: ${detectedIp}` : 'آدرس IP را وارد کنید'} value={manualIp} onChange={(e) => setManualIp(e.target.value)} className="text-foreground placeholder:text-muted-foreground font-mono text-left" disabled={isAuthorizing} dir="ltr"/>
                              <p className="text-xs text-muted-foreground">برای استفاده از IP شناسایی شده ({isLoading ? '...' : detectedIp || 'هیچکدام'})، خالی بگذارید.</p>
                          </div>
-
-                         {/* Device Selection Dropdown */}
                          <div className="space-y-2">
                             <Label htmlFor="deviceSelect">انتخاب پروفایل (ISP)</Label>
                             {loadingDevices ? (
@@ -190,8 +184,6 @@ export default function Home() {
                                 </Select>
                             )}
                          </div>
-
-
                          <Button onClick={handleAuthorizeWithCode} className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isAuthorizing || isLoading || !ipForButton || deviceConfigs.length === 0}>
                              {isAuthorizing ? ( <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> در حال تایید...</> )
                               : isLoading && !manualIp.trim() ? ( <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> در حال شناسایی IP...</> )
@@ -202,9 +194,9 @@ export default function Home() {
                      </div>
 
                     {authorizationError && ( <Alert variant="destructive" className="mt-6 text-right"><XCircle className="h-4 w-4 ml-2" /><AlertTitle>تایید ناموفق</AlertTitle><AlertDescription>{authorizationError}</AlertDescription></Alert> )}
-                    {dnsServers && ( <Alert variant="default" className="mt-6 border-accent text-foreground text-right"><CheckCircle className="h-4 w-4 ml-2 text-accent" /><AlertTitle className="text-accent font-semibold">تایید موفقیت آمیز!</AlertTitle>
+                    {dnsServers && dnsServers.length > 0 && ( <Alert variant="default" className="mt-6 border-accent text-foreground text-right"><CheckCircle className="h-4 w-4 ml-2 text-accent" /><AlertTitle className="text-accent font-semibold">تایید موفقیت آمیز!</AlertTitle>
                         <AlertDescription className="mt-2 space-y-1">
-                            <p>IP شما <span className="font-medium">{ipForButton}</span> تایید شد. از DNS سرورهای زیر استفاده کنید:</p>
+                            <p>IP شما <span className="font-medium">{ipForButton}</span> تایید شد. از DNS سرورهای زیر برای دستگاه انتخابی استفاده کنید:</p>
                             <ul className="list-disc list-inside pr-2 font-mono text-sm text-left" dir="ltr">{dnsServers.map((server) => (<li key={server}>{server}</li>))}</ul>
                         </AlertDescription></Alert> )}
                     {!detectedIp && !isLoading && !manualIp.trim() && ( <Alert variant="warning" className="mt-6 text-right"><XCircle className="h-4 w-4 ml-2" /><AlertTitle>خطا در تشخیص IP</AlertTitle><AlertDescription>IP شما شناسایی نشد. لطفا IP مورد نظر را دستی وارد کنید.</AlertDescription></Alert> )}
@@ -217,12 +209,9 @@ export default function Home() {
       <section id="features" className="w-full py-12 md:py-24 lg:py-32 bg-secondary/50">
         <div className="container px-4 md:px-6 text-center">
           <div className="flex flex-col items-center justify-center space-y-4 mb-12">
-            <div className="space-y-2">
-              <div className="inline-block rounded-lg bg-secondary px-3 py-1 text-sm text-secondary-foreground">ویژگی‌های کلیدی</div>
+            <div className="space-y-2"><div className="inline-block rounded-lg bg-secondary px-3 py-1 text-sm text-secondary-foreground">ویژگی‌های کلیدی</div>
               <h2 className="text-3xl font-bold tracking-tighter sm:text-5xl text-foreground">چرا ControlD را انتخاب کنیم؟</h2>
-              <p className="max-w-[900px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-                اینترنتی سریع‌تر، امن‌تر و خصوصی‌تر را با مجموعه ابزارهای قدرتمند ما تجربه کنید.
-              </p>
+              <p className="max-w-[900px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">اینترنتی سریع‌تر، امن‌تر و خصوصی‌تر را با مجموعه ابزارهای قدرتمند ما تجربه کنید.</p>
             </div>
           </div>
           <div className="mx-auto grid max-w-5xl items-start gap-8 sm:grid-cols-2 md:gap-12 lg:grid-cols-3">
@@ -236,20 +225,7 @@ export default function Home() {
         </div>
       </section>
 
-       <section className="w-full py-12 md:py-24 lg:py-32 bg-background">
-         <div className="container grid items-center justify-center gap-4 px-4 text-center md:px-6">
-           <div className="space-y-3">
-             <h2 className="text-3xl font-bold tracking-tighter md:text-4xl/tight text-foreground">DNS عمومی ControlD</h2>
-             <p className="mx-auto max-w-[600px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-               از سرورهای DNS امن و رایگان ما برای افزایش اولیه حریم خصوصی استفاده کنید. برای ویژگی‌های پیشرفته، یک کد دسترسی تهیه کنید.
-             </p>
-             <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mt-4 text-left" dir="ltr">
-                <Card className="bg-secondary/50 shadow-md"><CardHeader><CardTitle className="text-lg">Primary DNS</CardTitle></CardHeader><CardContent><p className="text-2xl font-mono font-semibold text-accent">76.76.2.113</p></CardContent></Card>
-                 <Card className="bg-secondary/50 shadow-md"><CardHeader><CardTitle className="text-lg">Secondary DNS</CardTitle></CardHeader><CardContent><p className="text-2xl font-mono font-semibold text-accent">76.76.10.113</p></CardContent></Card>
-             </div>
-           </div>
-         </div>
-       </section>
+       {/* Removed Static DNS section */}
 
        <footer className="flex flex-col gap-2 sm:flex-row py-6 w-full shrink-0 items-center px-4 md:px-6 border-t bg-background">
         <p className="text-xs text-muted-foreground">&copy; {new Date().getFullYear()} مدیر ControlD. تمامی حقوق محفوظ است.</p>
@@ -261,5 +237,3 @@ export default function Home() {
     </div>
   );
 }
-
-    

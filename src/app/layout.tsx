@@ -8,17 +8,17 @@ import { ThemeProvider } from "@/components/theme-provider";
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
-  subsets: ['latin'], // Keep latin for font characters, actual text is handled by content
+  subsets: ['latin'],
 });
 
 const geistMono = Geist_Mono({
   variable: '--font-geist-mono',
-  subsets: ['latin'], // Keep latin for font characters
+  subsets: ['latin'],
 });
 
 export const metadata: Metadata = {
-  title: 'ControlD Manager Pro | مدیر کنترل دی پرو', // Updated title
-  description: 'سرویس خود را مدیریت کنید - حریم خصوصی، امنیت، کنترل | Manage Your ControlD Service - Privacy, Security, Control', // Updated description
+  title: 'ControlD Manager Pro | مدیر کنترل دی پرو',
+  description: 'سرویس خود را مدیریت کنید - حریم خصوصی، امنیت، کنترل | Manage Your ControlD Service - Privacy, Security, Control',
 };
 
 export default function RootLayout({
@@ -27,8 +27,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fa" dir="rtl" suppressHydrationWarning> {/* Set lang="fa" and dir="rtl" */}
-      {/* Removed whitespace here */}
+    <html lang="fa" dir="rtl" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <ThemeProvider
           attribute="class"
@@ -46,5 +45,3 @@ export default function RootLayout({
     </html>
   );
 }
-
-    

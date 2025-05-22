@@ -2,13 +2,13 @@
 'use server';
 
 import { v4 as uuidv4 } from 'uuid';
-import { addDays, isBefore, parseISO, isValid as isValidDate, differenceInMilliseconds, formatISO, isFuture } from 'date-fns';
+import { addDays, isBefore, parseISO, isValid as isValidDate, formatISO, isFuture } from 'date-fns';
 import fs from 'fs/promises';
 import path from 'path';
 
 // --- Constants ---
 const ACCESS_CODES_DATA_FILE_PATH = path.resolve(process.cwd(), 'data', 'accessCodes.json');
-const DEVICES_DATA_FILE_PATH = path.resolve(process.cwd(), 'data', 'devices.json'); // New data file for devices
+const DEVICES_DATA_FILE_PATH = path.resolve(process.cwd(), 'data', 'devices.json');
 const CONTROLD_API_URL = "https://api.controld.com/access";
 
 // --- Interfaces ---
@@ -18,24 +18,24 @@ export interface AuthorizationResult {
   dnsServers?: string[];
 }
 
-// New: Interface for Device Configuration
 export interface DeviceConfig {
     id: string; // Internal UUID for this entry
     deviceId: string; // Actual ControlD Device ID
     name: string; // User-friendly name (e.g., "AT&T Optimized", "My Home Network")
     createdAt: string; // ISO 8601 string
+    primaryDns: string | null; // New: Primary DNS for this device
+    secondaryDns: string | null; // New: Secondary DNS for this device
 }
 
-// Updated structure for storing access codes in the JSON file
 export interface AccessCodeData {
     id: string;
     code: string;
     createdAt: string;
-    expiresAt: string; // Can be empty string "" if no expiry
+    expiresAt: string;
     isActive: boolean;
-    authorizedIp: string | null; // Single authorized IP
-    authorizedOnDeviceId: string | null; // Which ControlD device_id this IP is authorized on
-    lastAuthorizedAt: string | null; // ISO 8601 string (Timestamp of the last authorization)
+    authorizedIp: string | null;
+    authorizedOnDeviceId: string | null;
+    lastAuthorizedAt: string | null;
     notes?: string;
 }
 
@@ -48,11 +48,6 @@ interface CleanupResult {
 }
 
 // --- File System Helper Functions for Devices ---
-
-/**
- * Reads device configurations from the JSON file.
- * Returns an empty array if the file doesn't exist or is invalid.
- */
 async function readDeviceConfigs(): Promise<DeviceConfig[]> {
   try {
     await fs.access(DEVICES_DATA_FILE_PATH);
@@ -67,6 +62,8 @@ async function readDeviceConfigs(): Promise<DeviceConfig[]> {
         deviceId: device.deviceId || '',
         name: device.name || 'Unnamed Device',
         createdAt: device.createdAt || new Date(0).toISOString(),
+        primaryDns: device.primaryDns || null,
+        secondaryDns: device.secondaryDns || null,
     }));
   } catch (error: any) {
     if (error.code === 'ENOENT') {
@@ -79,9 +76,6 @@ async function readDeviceConfigs(): Promise<DeviceConfig[]> {
   }
 }
 
-/**
- * Writes device configurations to the JSON file.
- */
 async function writeDeviceConfigs(devices: DeviceConfig[]): Promise<boolean> {
   try {
     await fs.mkdir(path.dirname(DEVICES_DATA_FILE_PATH), { recursive: true });
@@ -95,9 +89,7 @@ async function writeDeviceConfigs(devices: DeviceConfig[]): Promise<boolean> {
   }
 }
 
-
 // --- File System Helper Functions for Access Codes ---
-
 async function readAccessCodes(): Promise<AccessCodeData[]> {
   try {
     await fs.access(ACCESS_CODES_DATA_FILE_PATH);
@@ -119,7 +111,7 @@ async function readAccessCodes(): Promise<AccessCodeData[]> {
         try {
             const parsedExpiresAt = parseISO(code.expiresAt);
             if (isValidDate(parsedExpiresAt) && !isNaN(parsedExpiresAt.getTime())) expiresAtISO = parsedExpiresAt.toISOString();
-            else if (code.expiresAt !== "") expiresAtISO = new Date(0).toISOString(); // If it existed but was invalid, mark as epoch
+            else if (code.expiresAt !== "") expiresAtISO = new Date(0).toISOString();
         } catch {}
       }
 
@@ -131,7 +123,6 @@ async function readAccessCodes(): Promise<AccessCodeData[]> {
            } catch {}
        }
 
-       // Migration for authorizedIps (array) to authorizedIp (string)
        let singleAuthorizedIp: string | null = null;
        if (Array.isArray(code.authorizedIps) && code.authorizedIps.length > 0) {
            singleAuthorizedIp = code.authorizedIps[0];
@@ -145,8 +136,8 @@ async function readAccessCodes(): Promise<AccessCodeData[]> {
           createdAt: createdAtISO,
           expiresAt: expiresAtISO,
           isActive: typeof code.isActive === 'boolean' ? code.isActive : false,
-          authorizedIp: singleAuthorizedIp, // Use migrated single IP
-          authorizedOnDeviceId: typeof code.authorizedOnDeviceId === 'string' ? code.authorizedOnDeviceId : null, // Added field
+          authorizedIp: singleAuthorizedIp,
+          authorizedOnDeviceId: typeof code.authorizedOnDeviceId === 'string' ? code.authorizedOnDeviceId : null,
           lastAuthorizedAt: lastAuthorizedAtISO,
           notes: code.notes || '',
        };
@@ -175,7 +166,6 @@ async function writeAccessCodes(codes: AccessCodeData[]): Promise<boolean> {
   }
 }
 
-
 // --- Helper Functions ---
 function generateAccessCode(): string {
   return `CD-${uuidv4().substring(0, 8).toUpperCase()}`;
@@ -192,13 +182,6 @@ function calculateExpiryDate(days: number): string {
 }
 
 // --- Internal ControlD API Helper ---
-/**
- * Internal helper to call ControlD API.
- * @param method 'POST' or 'DELETE'
- * @param ipAddress The IP address
- * @param deviceId The ControlD Device ID to target
- * @returns Promise<AuthorizationResult>
- */
 async function _callControlDApi(method: 'POST' | 'DELETE', ipAddress: string, deviceId: string): Promise<AuthorizationResult> {
   const apiKey = process.env.CONTROLD_API_KEY;
 
@@ -251,10 +234,11 @@ async function _callControlDApi(method: 'POST' | 'DELETE', ipAddress: string, de
     }
 
     if (responseData.success === true) {
+      // DNS servers are now device-specific, so _callControlDApi won't return them.
+      // The calling function (authorizeIpWithCodeAction) will fetch them.
       return {
         success: true,
         message: responseData.message || `IP address ${method === 'POST' ? 'authorized' : 'deleted'} successfully.`,
-        dnsServers: method === 'POST' ? ['76.76.2.113', '76.76.10.113'] : undefined,
       };
     } else {
       return { success: false, message: responseData.message || `ControlD reported unsuccessful ${method} (Status ${response.status}).` };
@@ -266,7 +250,6 @@ async function _callControlDApi(method: 'POST' | 'DELETE', ipAddress: string, de
 }
 
 // --- Public Server Actions for IP Management (used by user-facing page) ---
-
 export async function authorizeIpAction(ipAddress: string, deviceId: string): Promise<AuthorizationResult> {
   console.log(`Attempting to authorize IP: ${ipAddress} on device: ${deviceId}.`);
   return _callControlDApi('POST', ipAddress, deviceId);
@@ -290,13 +273,11 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
        return { success: false, message: 'فرمت آدرس IP ارائه شده نامعتبر است.' };
    }
 
-   // Validate targetDeviceId
    const deviceConfigs = await readDeviceConfigs();
    const targetDevice = deviceConfigs.find(d => d.deviceId === targetDeviceId);
    if (!targetDevice) {
        return { success: false, message: 'دستگاه انتخاب شده نامعتبر است.' };
    }
-
    console.log(`Auth IP ${newIpAddress} with code ${accessCode} on device ${targetDeviceId} (${targetDevice.name})`);
 
    try {
@@ -319,19 +300,16 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
          } catch { /* ignore parsing error, proceed */ }
      }
 
-     // If an IP is already authorized on a *different* device, delete it first.
      if (codeData.authorizedIp && codeData.authorizedOnDeviceId && codeData.authorizedOnDeviceId !== targetDeviceId) {
          console.log(`Code ${accessCode} has IP ${codeData.authorizedIp} on device ${codeData.authorizedOnDeviceId}. Deleting it before authorizing on ${targetDeviceId}.`);
          const deleteOldIpResult = await deleteIpAction(codeData.authorizedIp, codeData.authorizedOnDeviceId);
          if (!deleteOldIpResult.success) {
              console.warn(`Failed to delete old IP ${codeData.authorizedIp} from device ${codeData.authorizedOnDeviceId}: ${deleteOldIpResult.message}. Proceeding with new authorization.`);
-             // Potentially return error here if strict de-authorization is required
          }
      } else if (codeData.authorizedIp === newIpAddress && codeData.authorizedOnDeviceId === targetDeviceId) {
          console.log(`IP ${newIpAddress} already authorized on device ${targetDeviceId} for code ${accessCode}. Re-authorizing.`);
      }
 
-     // Authorize the new IP on the target device
      console.log(`Authorizing IP ${newIpAddress} on device ${targetDeviceId} for code ${accessCode}.`);
      const authorizeResult = await authorizeIpAction(newIpAddress, targetDeviceId);
 
@@ -339,7 +317,6 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
        return { success: false, message: `تأیید ControlD ناموفق بود: ${authorizeResult.message}` };
      }
 
-     // Update code data
      codeData.authorizedIp = newIpAddress;
      codeData.authorizedOnDeviceId = targetDeviceId;
      try { codeData.lastAuthorizedAt = formatISO(new Date()); } catch { codeData.lastAuthorizedAt = null; }
@@ -347,9 +324,9 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
      const writeSuccess = await writeAccessCodes(codes);
      if (!writeSuccess) {
         return {
-            success: true, // ControlD call was successful
+            success: true,
             message: 'IP مجاز شد، اما به‌روزرسانی رکورد محلی ناموفق بود. با پشتیبانی تماس بگیرید.',
-            dnsServers: authorizeResult.dnsServers,
+            dnsServers: [targetDevice.primaryDns, targetDevice.secondaryDns].filter(Boolean) as string[],
          };
      }
 
@@ -357,7 +334,7 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
      return {
        success: true,
        message: authorizeResult.message || `IP ${newIpAddress} با موفقیت روی دستگاه ${targetDevice.name} مجاز شد.`,
-       dnsServers: authorizeResult.dnsServers,
+       dnsServers: [targetDevice.primaryDns, targetDevice.secondaryDns].filter(Boolean) as string[],
      };
 
    } catch (error) {
@@ -367,11 +344,10 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
 }
 
 // --- Admin Actions for Device Configs ---
-
 export async function getDeviceConfigsAction(): Promise<{ success: boolean; devices: DeviceConfig[]; message?: string }> {
     try {
         const devices = await readDeviceConfigs();
-        devices.sort((a, b) => a.name.localeCompare(b.name)); // Sort by name
+        devices.sort((a, b) => a.name.localeCompare(b.name));
         return { success: true, devices };
     } catch (error) {
         console.error("Error getting device configs:", error);
@@ -379,14 +355,22 @@ export async function getDeviceConfigsAction(): Promise<{ success: boolean; devi
     }
 }
 
-export async function addDeviceConfigAction(name: string, deviceId: string): Promise<{ success: boolean; message: string; device?: DeviceConfig }> {
+export async function addDeviceConfigAction(
+    name: string,
+    deviceId: string,
+    primaryDns: string | null,
+    secondaryDns: string | null
+): Promise<{ success: boolean; message: string; device?: DeviceConfig }> {
     if (!name || !deviceId) {
         return { success: false, message: 'Name and Device ID are required.' };
     }
-    // Basic validation for ControlD device ID format (optional, adjust as needed)
-    if (!/^[a-zA-Z0-9]{10,}$/.test(deviceId)) {
+    if (!/^[a-zA-Z0-9]{10,}$/.test(deviceId)) { // Basic validation
         return { success: false, message: 'Invalid ControlD Device ID format.' };
     }
+    const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
+    if (primaryDns && !ipRegex.test(primaryDns)) return { success: false, message: 'Invalid Primary DNS IP format.'};
+    if (secondaryDns && !ipRegex.test(secondaryDns)) return { success: false, message: 'Invalid Secondary DNS IP format.'};
+
 
     try {
         const devices = await readDeviceConfigs();
@@ -401,6 +385,8 @@ export async function addDeviceConfigAction(name: string, deviceId: string): Pro
             id: uuidv4(),
             name,
             deviceId,
+            primaryDns: primaryDns || null,
+            secondaryDns: secondaryDns || null,
             createdAt: formatISO(new Date()),
         };
         devices.push(newDevice);
@@ -415,22 +401,45 @@ export async function addDeviceConfigAction(name: string, deviceId: string): Pro
     }
 }
 
-export async function updateDeviceConfigAction(id: string, newName: string): Promise<{ success: boolean; message: string }> {
-    if (!id || !newName) {
-        return { success: false, message: 'Device internal ID and new name are required.' };
-    }
+export async function updateDeviceConfigAction(
+    id: string,
+    updates: { name?: string; primaryDns?: string | null; secondaryDns?: string | null }
+): Promise<{ success: boolean; message: string }> {
+    if (!id) return { success: false, message: 'Device internal ID is required.' };
+    if (Object.keys(updates).length === 0) return { success: true, message: 'No changes provided.' };
+
+    const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
+    if (updates.primaryDns && !ipRegex.test(updates.primaryDns)) return { success: false, message: 'Invalid Primary DNS IP format.'};
+    if (updates.secondaryDns && !ipRegex.test(updates.secondaryDns)) return { success: false, message: 'Invalid Secondary DNS IP format.'};
+
     try {
         let devices = await readDeviceConfigs();
         const deviceIndex = devices.findIndex(d => d.id === id);
         if (deviceIndex === -1) {
             return { success: false, message: 'Device configuration not found.' };
         }
-        // Check if new name conflicts with another existing device
-        if (devices.some(d => d.id !== id && d.name.toLowerCase() === newName.toLowerCase())) {
-            return { success: false, message: `Another device with the name "${newName}" already exists.` };
+        
+        const deviceToUpdate = devices[deviceIndex];
+        let changed = false;
+
+        if (updates.name && updates.name !== deviceToUpdate.name) {
+             if (devices.some(d => d.id !== id && d.name.toLowerCase() === updates.name?.toLowerCase())) {
+                return { success: false, message: `Another device with the name "${updates.name}" already exists.` };
+            }
+            deviceToUpdate.name = updates.name;
+            changed = true;
+        }
+        if (updates.primaryDns !== undefined && updates.primaryDns !== deviceToUpdate.primaryDns) {
+            deviceToUpdate.primaryDns = updates.primaryDns || null;
+            changed = true;
+        }
+        if (updates.secondaryDns !== undefined && updates.secondaryDns !== deviceToUpdate.secondaryDns) {
+            deviceToUpdate.secondaryDns = updates.secondaryDns || null;
+            changed = true;
         }
 
-        devices[deviceIndex].name = newName;
+        if (!changed) return { success: true, message: 'No effective changes detected.' };
+
         const writeSuccess = await writeDeviceConfigs(devices);
         if (!writeSuccess) {
             return { success: false, message: 'Failed to save updated device configuration.' };
@@ -449,7 +458,6 @@ export async function deleteDeviceConfigAction(id: string): Promise<{ success: b
         const deviceConfigToDelete = devices.find(d => d.id === id);
         if (!deviceConfigToDelete) return { success: true, message: 'Device configuration not found (already deleted).' };
 
-        // Check if this deviceId is in use by any access code
         const accessCodes = await readAccessCodes();
         const isInUse = accessCodes.some(code => code.authorizedOnDeviceId === deviceConfigToDelete.deviceId);
         if (isInUse) {
@@ -468,9 +476,7 @@ export async function deleteDeviceConfigAction(id: string): Promise<{ success: b
     }
 }
 
-
-// --- Admin Actions for Access Codes (Existing, but modified) ---
-
+// --- Admin Actions for Access Codes ---
 export async function verifyAdminCredentials(username?: string, password?: string): Promise<{ success: boolean; message: string }> {
     const expectedUsername = process.env.ADMIN_USERNAME;
     const expectedPassword = process.env.ADMIN_PASSWORD;
@@ -487,7 +493,7 @@ export async function getAccessCodesAction(): Promise<{ success: boolean; codes:
         let codes = await readAccessCodes();
         const cleanup = await cleanupExpiredCodesAction(codes);
         if (!cleanup.success || cleanup.codesDeleted > 0) {
-             codes = await readAccessCodes(); // Re-read if cleanup modified data
+             codes = await readAccessCodes();
              console.log(`Cleanup Result: ${cleanup.message}`);
         }
         codes.sort((a, b) => {
@@ -520,8 +526,8 @@ export async function generateAccessCodeAction(validityDays: number, notes?: str
      createdAt: createdAtISO,
      expiresAt: expiresAt,
      isActive: true,
-     authorizedIp: null, // Initialize
-     authorizedOnDeviceId: null, // Initialize
+     authorizedIp: null,
+     authorizedOnDeviceId: null,
      lastAuthorizedAt: null,
      notes: notes || '',
    };
@@ -648,7 +654,6 @@ export async function renewAccessCodeAction(codeId: string, renewalDays: number)
     } catch (e) { return { success: false, message: `Server error.`}; }
 }
 
-// Renamed from removeAuthorizedIpAction to clearAuthorizedIpForCodeAction
 export async function clearAuthorizedIpForCodeAction(codeId: string): Promise<{ success: boolean; message: string }> {
     if (!codeId) return { success: false, message: 'Access code ID required.' };
     try {
@@ -701,8 +706,8 @@ export async function deleteAccessCodeAction(codeId: string): Promise<{ success:
 export async function cleanupExpiredCodesAction(currentCodes: AccessCodeData[]): Promise<CleanupResult> {
     const now = new Date();
     let codesDeletedCount = 0;
-    let totalIpsDeleted = 0; // This counts successful de-authorizations
-    let totalIpsFailed = 0; // This counts failed de-authorizations
+    let totalIpsDeleted = 0;
+    let totalIpsFailed = 0;
     let anyWriteFailed = false;
 
     const codesToDeleteIds: string[] = [];
@@ -720,21 +725,16 @@ export async function cleanupExpiredCodesAction(currentCodes: AccessCodeData[]):
 
     if (codesToDeleteIds.length > 0) {
         for (const codeId of codesToDeleteIds) {
-            const codeData = currentCodes.find(c => c.id === codeId); // Find from original list for IP info
+            const codeData = currentCodes.find(c => c.id === codeId);
             if (codeData && codeData.authorizedIp && codeData.authorizedOnDeviceId) {
                 const delIpRes = await deleteIpAction(codeData.authorizedIp, codeData.authorizedOnDeviceId);
                 if (delIpRes.success) totalIpsDeleted++; else totalIpsFailed++;
             }
-            // Now delete the code entry itself. deleteAccessCodeAction doesn't need to re-delete IP as we did it.
-            // But to be safe and simpler, let's call the full deleteAccessCodeAction.
-            // It handles not found IP gracefully.
-            const deleteCodeResult = await deleteAccessCodeAction(codeId); // This will re-read codes
+            const deleteCodeResult = await deleteAccessCodeAction(codeId);
             if (deleteCodeResult.success) {
                  codesDeletedCount++;
-                 // We can't reliably count IPs from its message anymore as structure changed.
-                 // Rely on our direct IP deletion counts above.
             } else {
-                 anyWriteFailed = true; // If deleting code fails, it means write error.
+                 anyWriteFailed = true;
                  console.error(`Failed to delete expired code ${codeId} fully: ${deleteCodeResult.message}`);
             }
         }
@@ -747,9 +747,7 @@ export async function cleanupExpiredCodesAction(currentCodes: AccessCodeData[]):
         success: !anyWriteFailed,
         message: finalMessage,
         codesDeleted: codesDeletedCount,
-        ipsDeleted: totalIpsDeleted, // Sum of successful IP de-authorizations
-        ipsFailedToDelete: totalIpsFailed, // Sum of failed IP de-authorizations
+        ipsDeleted: totalIpsDeleted,
+        ipsFailedToDelete: totalIpsFailed,
     };
 }
-
-    
