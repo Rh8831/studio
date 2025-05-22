@@ -2,77 +2,99 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Removed font-family override, will use Geist from layout.tsx */
-
 @layer base {
   :root {
-    --background: 0 0% 100%; /* White */
-    --foreground: 222.2 84% 4.9%; /* Dark Blue/Gray */
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --background: 210 20% 98%; /* Light Cool Gray */
+    --foreground: 224 71% 4%; /* Very Dark Blue */
+
+    --card: 0 0% 100%; /* White */
+    --card-foreground: 224 71% 4%;
+
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 222.2 47.4% 11.2%; /* Darker Blue/Gray for primary elements */
-    --primary-foreground: 0 0% 98%; /* Light Gray/White for text on primary */
-    --secondary: 210 40% 96.1%; /* Lighter Gray for secondary elements */
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215 20.2% 65.1%; /* Muted Gray */
-    --accent: 180 100% 25%; /* Teal (#008080) */
+    --popover-foreground: 224 71% 4%;
+
+    --primary: 217 91% 60%; /* Vibrant Blue */
+    --primary-foreground: 0 0% 100%; /* White */
+
+    --secondary: 210 20% 92%; /* Lighter Cool Gray */
+    --secondary-foreground: 224 71% 20%; /* Dark Blue */
+
+    --muted: 210 20% 92%;
+    --muted-foreground: 215 20.2% 55.1%; /* Softer Gray */
+
+    --accent: 170 75% 40%; /* Teal */
     --accent-foreground: 0 0% 100%; /* White */
+
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
+
     --border: 214.3 31.8% 91.4%; /* Light Gray Border */
     --input: 214.3 31.8% 91.4%;
-    --ring: 180 100% 30%; /* Slightly darker teal for ring */
-    --chart-1: 180 100% 25%; /* Teal */
-    --chart-2: 222.2 84% 4.9%; /* Dark Blue/Gray */
-    --chart-3: 210 40% 96.1%; /* Light Gray */
-    --chart-4: 215 20.2% 65.1%; /* Muted Gray */
-    --chart-5: 222.2 47.4% 11.2%; /* Darker Blue/Gray */
+    --ring: 217 91% 65%; /* Slightly lighter vibrant blue for ring */
+
+    --chart-1: 170 75% 40%; /* Teal */
+    --chart-2: 217 91% 60%; /* Vibrant Blue */
+    --chart-3: 210 20% 92%; /* Lighter Cool Gray */
+    --chart-4: 215 20.2% 55.1%; /* Softer Gray */
+    --chart-5: 224 71% 20%; /* Dark Blue */
+
     --radius: 0.5rem;
-    --sidebar-background: 210 40% 98%; /* Light Gray */
-    --sidebar-foreground: 222.2 84% 4.9%; /* Dark Blue/Gray */
-    --sidebar-primary: 180 100% 25%; /* Teal */
-    --sidebar-primary-foreground: 0 0% 100%; /* White */
-    --sidebar-accent: 180 100% 35%; /* Lighter Teal */
-    --sidebar-accent-foreground: 0 0% 100%; /* White */
-    --sidebar-border: 214.3 31.8% 91.4%; /* Light Gray Border */
-    --sidebar-ring: 180 100% 30%; /* Slightly darker teal for ring */
+
+    /* Sidebar specific variables - can remain or be updated if sidebar is used */
+    --sidebar-background: 220 15% 96%;
+    --sidebar-foreground: 224 71% 4%;
+    --sidebar-primary: 170 75% 40%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 170 75% 45%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 214.3 31.8% 88%;
+    --sidebar-ring: 170 75% 50%;
   }
+
   .dark {
-    --background: 222.2 84% 4.9%; /* Dark Blue/Gray */
-    --foreground: 0 0% 98%; /* Light Gray/White */
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%; /* Light Gray/White */
-    --primary-foreground: 222.2 47.4% 11.2%; /* Darker Blue/Gray for text on primary */
-    --secondary: 217.2 32.6% 17.5%; /* Darker Gray for secondary */
-    --secondary-foreground: 0 0% 98%;
-    --muted: 217.2 32.6% 17.5%;
+    --background: 220 20% 7%; /* Very Dark Desaturated Blue */
+    --foreground: 210 20% 90%; /* Light Gray */
+
+    --card: 220 20% 10%; /* Darker Card */
+    --card-foreground: 210 20% 90%;
+
+    --popover: 220 20% 10%;
+    --popover-foreground: 210 20% 90%;
+
+    --primary: 210 100% 65%; /* Brighter Blue */
+    --primary-foreground: 224 71% 4%; /* Very Dark Blue for text on primary */
+    
+    --secondary: 220 20% 15%; /* Dark Gray */
+    --secondary-foreground: 210 20% 80%; /* Lighter Gray */
+
+    --muted: 220 20% 15%;
     --muted-foreground: 215 20.2% 65.1%; /* Muted Gray */
-    --accent: 180 100% 35%; /* Lighter Teal for dark mode accent */
-    --accent-foreground: 0 0% 100%; /* White */
+
+    --accent: 170 80% 50%; /* Brighter Teal */
+    --accent-foreground: 0 0% 0%; /* Black for text on accent */
+    
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
-    --border: 217.2 32.6% 17.5%; /* Darker Gray Border */
-    --input: 217.2 32.6% 17.5%;
-    --ring: 180 100% 40%; /* Brighter teal for ring in dark mode */
-    --chart-1: 180 100% 35%; /* Lighter Teal */
-    --chart-2: 0 0% 98%; /* Light Gray/White */
-    --chart-3: 217.2 32.6% 17.5%; /* Darker Gray */
+
+    --border: 220 20% 20%; /* Darker Border */
+    --input: 220 20% 20%;
+    --ring: 210 100% 70%; /* Lighter blue for ring */
+    
+    --chart-1: 170 80% 50%; /* Brighter Teal */
+    --chart-2: 210 100% 65%; /* Brighter Blue */
+    --chart-3: 220 20% 15%; /* Dark Gray */
     --chart-4: 215 20.2% 65.1%; /* Muted Gray */
-    --chart-5: 210 40% 96.1%; /* Light Gray */
-    --sidebar-background: 222.2 84% 4.9%; /* Dark Blue/Gray */
-    --sidebar-foreground: 0 0% 98%; /* Light Gray/White */
-    --sidebar-primary: 180 100% 35%; /* Lighter Teal */
-    --sidebar-primary-foreground: 0 0% 100%; /* White */
-    --sidebar-accent: 180 100% 25%; /* Teal */
-    --sidebar-accent-foreground: 0 0% 100%; /* White */
-    --sidebar-border: 217.2 32.6% 17.5%; /* Darker Gray Border */
-    --sidebar-ring: 180 100% 40%; /* Brighter teal for ring in dark mode */
+    --chart-5: 210 20% 80%; /* Lighter Gray */
+
+    /* Sidebar specific variables - dark theme */
+    --sidebar-background: 220 20% 5%;
+    --sidebar-foreground: 210 20% 90%;
+    --sidebar-primary: 170 80% 50%;
+    --sidebar-primary-foreground: 0 0% 0%;
+    --sidebar-accent: 170 80% 55%;
+    --sidebar-accent-foreground: 0 0% 0%;
+    --sidebar-border: 220 20% 15%;
+    --sidebar-ring: 170 80% 60%;
   }
 }
 
