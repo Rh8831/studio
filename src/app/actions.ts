@@ -105,7 +105,6 @@ async function readAdministrators(): Promise<AdministratorData[]> {
             adminExpiresAtISO = parseISO(admin.adminAccountExpiresAt).toISOString();
         } else if (typeof admin.maxCodeGenerationDays === 'number' && admin.maxCodeGenerationDays > 0 && admin.createdAt && isValidDate(parseISO(admin.createdAt))) {
             // Attempt to migrate from old maxCodeGenerationDays if it exists
-            // This is a rough migration, assumes createdAt was the start of their "term"
             try {
                 adminExpiresAtISO = addDays(parseISO(admin.createdAt), admin.maxCodeGenerationDays).toISOString();
                  console.log(`Migrated admin ${admin.username} maxCodeGenerationDays to adminAccountExpiresAt: ${adminExpiresAtISO}`);
@@ -119,10 +118,10 @@ async function readAdministrators(): Promise<AdministratorData[]> {
             id: admin.id || uuidv4(),
             username: admin.username || '',
             password: admin.password || '', 
-            role: admin.role === 'admin' ? 'admin' : 'admin',
+            role: admin.role === 'admin' ? 'admin' : 'admin', // Ensure only 'admin' for non-sudo_env
             maxAuthorizedIpsQuota: typeof admin.maxAuthorizedIpsQuota === 'number' ? admin.maxAuthorizedIpsQuota : (admin.maxCodeGenerationCount ?? null),
             currentAuthorizedIpsAllocated: typeof admin.currentAuthorizedIpsAllocated === 'number' ? admin.currentAuthorizedIpsAllocated : (admin.currentCodeGenerationCountUsed ?? 0),
-            adminAccountExpiresAt: adminExpiresAtISO, // New field for admin account expiry
+            adminAccountExpiresAt: adminExpiresAtISO, 
             isActive: typeof admin.isActive === 'boolean' ? admin.isActive : false,
             createdAt: (admin.createdAt && isValidDate(parseISO(admin.createdAt))) ? parseISO(admin.createdAt).toISOString() : new Date(0).toISOString(),
             notes: admin.notes || '',
@@ -290,8 +289,8 @@ function generateAccessCode(): string {
 }
 
 function calculateNewExpiryDate(baseDate: Date, value: number, unit: 'days' | 'months' | 'years'): string {
-    if (value <= 0 && unit === 'days') return ""; // 0 days means unlimited (for code expiry)
-    if (value <=0 && (unit === 'months' || unit === 'years')) return ""; // Should be positive for these units for codes
+    if (value <= 0 && unit === 'days') return ""; // 0 days means unlimited (for code expiry or admin account)
+    if (value <=0 && (unit === 'months' || unit === 'years')) return ""; // Should be positive for these units for codes/admins
     
     let expiryDate = new Date(baseDate.getTime()); // Clone baseDate
 
@@ -690,6 +689,7 @@ export async function verifyAdminCredentials(username?: string, password?: strin
             } catch { /* ignore parsing error */ }
         }
 
+        // TODO: Replace with secure password verification (e.g., bcrypt.compare)
         const passwordMatch = await verifyPassword(password || '', nonSudoAdmin.password || '');
         if (passwordMatch) {
             const { password: _, ...adminSessionData } = nonSudoAdmin; 
@@ -706,6 +706,7 @@ export async function getAdministratorsAction(actingAdmin: AdminSessionData): Pr
     }
     try {
         const admins = await readAdministrators();
+        // Exclude password hashes/plain text passwords before sending to client
         const adminsForClient = admins.map(({ password, ...admin }) => admin);
         adminsForClient.sort((a,b) => a.username.localeCompare(b.username));
         return { success: true, admins: adminsForClient as AdministratorData[] };
@@ -749,12 +750,14 @@ export async function createAdministratorAction(
         const now = new Date();
         const adminAccountExpiresAt = calculateNewExpiryDate(now, newAdminData.accountValidityValue, newAdminData.accountValidityUnit);
 
+        // TODO: Replace with secure password hashing (e.g., bcrypt.hash)
+        const hashedPassword = await hashPassword(newAdminData.passwordPlainText);
 
         const newAdmin: AdministratorData = {
             id: uuidv4(),
             username: newAdminData.username,
-            password: newAdminData.passwordPlainText, 
-            role: 'admin',
+            password: hashedPassword, // Store the (currently plain text) password
+            role: 'admin', // All UI-created admins are 'admin' role
             maxAuthorizedIpsQuota: newAdminData.maxAuthorizedIpsQuota,
             currentAuthorizedIpsAllocated: 0,
             adminAccountExpiresAt: adminAccountExpiresAt,
@@ -816,7 +819,8 @@ export async function updateAdministratorAction(
         let changed = false;
 
         if (updates.passwordPlainText && updates.passwordPlainText.length > 0) {
-            adminToUpdate.password = updates.passwordPlainText; 
+            // TODO: Replace with secure password hashing
+            adminToUpdate.password = await hashPassword(updates.passwordPlainText); 
             changed = true;
         }
         if (updates.maxAuthorizedIpsQuota !== undefined) {
@@ -909,23 +913,52 @@ export async function deleteAdministratorAction(actingAdmin: AdminSessionData, a
     if (!adminIdToDelete) return { success: false, message: 'Administrator ID required.' };
     if (adminIdToDelete === 'sudo_env_admin') return { success: false, message: 'Sudo admin (.env) cannot be deleted.'};
 
-
     try {
         let admins = await readAdministrators();
         const adminToDelete = admins.find(admin => admin.id === adminIdToDelete);
         if (!adminToDelete) return { success: true, message: 'Administrator not found (already deleted).' };
 
-        const updatedAdmins = admins.filter(admin => admin.id !== adminIdToDelete);
-        
-        // Decide what to do with codes generated by this admin.
-        // Option 1: Delete them all
-        // Option 2: Mark them as orphaned (generatedByAdminId points to deleted admin) - current behavior
-        // Option 3: Deactivate them
-        // For now, they become orphaned and will fail at authorization time if checked against admin's status.
-        console.log(`Admin ${adminIdToDelete} deleted. Their generated codes are now effectively orphaned.`);
+        // Delete codes generated by this admin
+        let allCodes = await readAccessCodes();
+        const codesGeneratedByAdmin = allCodes.filter(code => code.generatedByAdminId === adminIdToDelete);
+        let codesSuccessfullyDeleted = 0;
+        let ipsSuccessfullyDeauthorized = 0;
 
-        const writeSuccess = await writeAdministrators(updatedAdmins);
-        return writeSuccess ? { success: true, message: 'Administrator deleted successfully.' } : { success: false, message: 'Failed to save administrator list after deletion.' };
+        for (const code of codesGeneratedByAdmin) {
+            let deauthSuccessCountForCode = 0;
+            const totalIpsToClearForCode = code.authorizedIps.length;
+            for (const authIp of [...code.authorizedIps]) {
+                const deleteIpRes = await deleteIpAction(authIp.ip, authIp.deviceId);
+                if (deleteIpRes.success) {
+                    deauthSuccessCountForCode++;
+                } else {
+                    console.warn(`Failed to delete IP ${authIp.ip} for code ${code.code} during admin deletion: ${deleteIpRes.message}.`);
+                }
+            }
+            ipsSuccessfullyDeauthorized += deauthSuccessCountForCode;
+            // Even if some IPs failed to deauth, we still remove the code locally.
+            codesSuccessfullyDeleted++;
+        }
+        
+        const remainingCodes = allCodes.filter(code => code.generatedByAdminId !== adminIdToDelete);
+        const writeCodesSuccess = await writeAccessCodes(remainingCodes);
+        if (!writeCodesSuccess) {
+             console.error(`Failed to write access codes after removing codes for admin ${adminIdToDelete}.`);
+             // Continue to delete admin, but log error
+        }
+        
+        const updatedAdmins = admins.filter(admin => admin.id !== adminIdToDelete);
+        const writeAdminsSuccess = await writeAdministrators(updatedAdmins);
+
+        let message = `Administrator "${adminToDelete.username}" deleted. `;
+        message += `${codesSuccessfullyDeleted} associated access code(s) and ${ipsSuccessfullyDeauthorized} IP(s) processed for deletion.`;
+        if (!writeAdminsSuccess) message += ' Failed to save administrator list after deletion.';
+        if (!writeCodesSuccess && codesGeneratedByAdmin.length > 0) message += ' Failed to update access codes file after deleting associated codes.';
+
+        return { 
+            success: writeAdminsSuccess && (codesGeneratedByAdmin.length > 0 ? writeCodesSuccess : true), 
+            message 
+        };
     } catch (error) {
         console.error(`Error deleting administrator ${adminIdToDelete}:`, error);
         return { success: false, message: `Server error: ${error instanceof Error ? error.message : 'Unknown'}` };
@@ -938,11 +971,13 @@ export async function getAccessCodesAction(actingAdmin: AdminSessionData | null)
     if (!actingAdmin) return {success: false, codes: [], message: "Not authenticated."};
     try {
         let codes = await readAccessCodes();
-        const cleanup = await cleanupExpiredCodesAction(codes, actingAdmin); 
-        if (!cleanup.success || cleanup.codesDeleted > 0 || cleanup.ipsDeleted > 0) {
-             codes = await readAccessCodes(); 
-             console.log(`Cleanup Result: ${cleanup.message}`);
-        }
+        // Cleanup expired codes (this should be done by the Sudo Admin or a cron job, not tied to every get request)
+        // For now, keeping it simple and letting Sudo admin trigger it if needed or implicitly via deleteAccessCodeAction for expired codes
+        // const cleanup = await cleanupExpiredCodesAction(codes, actingAdmin); 
+        // if (!cleanup.success || cleanup.codesDeleted > 0 || cleanup.ipsDeleted > 0) {
+        //      codes = await readAccessCodes(); 
+        //      console.log(`Cleanup Result: ${cleanup.message}`);
+        // }
 
         if (actingAdmin.role === 'admin') { 
             codes = codes.filter(code => code.generatedByAdminId === actingAdmin.id);
@@ -987,6 +1022,7 @@ export async function generateAccessCodeAction(
         if (currentAdminData.maxAuthorizedIpsQuota !== null && (currentAdminData.currentAuthorizedIpsAllocated + ipLimit) > currentAdminData.maxAuthorizedIpsQuota) {
             return { success: false, message: `IP allocation quota exceeded. Requested: ${ipLimit} IPs, Used: ${currentAdminData.currentAuthorizedIpsAllocated}, Limit: ${currentAdminData.maxAuthorizedIpsQuota}.` };
         }
+        // Day quota for individual code generation is removed, admin account expiry is the new mechanism
     }
 
 
@@ -1022,6 +1058,7 @@ export async function generateAccessCodeAction(
          const adminIndex = admins.findIndex(a => a.id === actingAdmin.id);
          if (adminIndex !== -1) {
              admins[adminIndex].currentAuthorizedIpsAllocated += ipLimit;
+             // Day quota accumulation is removed
              await writeAdministrators(admins);
          }
      }
@@ -1042,6 +1079,9 @@ export async function deactivateAccessCodeAction(actingAdmin: AdminSessionData, 
      if (actingAdmin.role === 'admin' && codes[codeIndex].generatedByAdminId !== actingAdmin.id) {
          return { success: false, message: 'Unauthorized: You can only modify codes you generated.'};
      }
+     if (actingAdmin.role === 'admin' && actingAdmin.adminAccountExpiresAt && isBefore(parseISO(actingAdmin.adminAccountExpiresAt), new Date())) {
+        return { success: false, message: "Your admin account is expired. Cannot modify codes."};
+     }
 
      if (!codes[codeIndex].isActive) return { success: true, message: `Code already inactive.` };
      codes[codeIndex].isActive = false;
@@ -1060,7 +1100,6 @@ export async function reactivateAccessCodeAction(actingAdmin: AdminSessionData, 
         if (actingAdmin.role === 'admin' && codes[codeIndex].generatedByAdminId !== actingAdmin.id) {
             return { success: false, message: 'Unauthorized: You can only modify codes you generated.'};
         }
-        // Non-sudo admin cannot reactivate if their own account is expired
         if (actingAdmin.role === 'admin' && actingAdmin.adminAccountExpiresAt && isBefore(parseISO(actingAdmin.adminAccountExpiresAt), new Date())) {
              return { success: false, message: "Your admin account is expired. Cannot reactivate codes."};
         }
@@ -1089,10 +1128,10 @@ export async function updateAccessCodeAction(
 ): Promise<{ success: boolean; message: string }> {
     if (!codeId) return { success: false, message: 'Access code ID is required.' };
 
-    let validatedExpiresAt: string | undefined | null = undefined; // Allow null for unlimited
+    let validatedExpiresAt: string | undefined | null = undefined; 
     if (updates.expiresAt !== undefined) {
         if (updates.expiresAt === "" || updates.expiresAt === null) {
-            validatedExpiresAt = null; // Represent "never expires" as null now
+            validatedExpiresAt = null; 
         } else {
             try {
                 const date = parseISO(updates.expiresAt);
@@ -1119,7 +1158,6 @@ export async function updateAccessCodeAction(
         if (actingAdmin.role === 'admin' && codeToUpdate.generatedByAdminId !== actingAdmin.id) {
             return { success: false, message: 'Unauthorized: You can only modify codes you generated.'};
         }
-        // Non-sudo admin cannot update if their own account is expired
          if (actingAdmin.role === 'admin' && actingAdmin.adminAccountExpiresAt && isBefore(parseISO(actingAdmin.adminAccountExpiresAt), new Date())) {
              return { success: false, message: "Your admin account is expired. Cannot update codes."};
         }
@@ -1129,10 +1167,13 @@ export async function updateAccessCodeAction(
         let ipLimitDelta = 0;
 
         if (validatedExpiresAt !== undefined && codeToUpdate.expiresAt !== (validatedExpiresAt === null ? "" : validatedExpiresAt) ) {
-             if (actingAdmin.role === 'admin' && codeToUpdate.expiresAt !== (validatedExpiresAt === null ? "" : validatedExpiresAt) ) {
+             if (actingAdmin.role === 'admin') { // Non-sudo admins cannot change code expiry via direct edit, only renew.
                  return { success: false, message: 'Non-sudo admins can only change code expiry via the Renew action.' };
             }
+            // Sudo admin can change expiry directly
             codeToUpdate.expiresAt = validatedExpiresAt === null ? "" : validatedExpiresAt;
+            codeToUpdate.originalValidityValue = 0; // Mark as direct edit, not renewable from original values
+            codeToUpdate.originalValidityUnit = 'days';
             changed = true;
         }
         if (updates.notes !== undefined && codeToUpdate.notes !== updates.notes) {
@@ -1145,7 +1186,7 @@ export async function updateAccessCodeAction(
 
             if (actingAdmin.role === 'admin') {
                 let admins = await readAdministrators();
-                const adminToUpdateQuota = admins.find(a => a.id === actingAdmin.id); // Fresh data
+                const adminToUpdateQuota = admins.find(a => a.id === actingAdmin.id); 
                 if (!adminToUpdateQuota) return { success: false, message: "Admin account not found for quota check."};
                 if (adminToUpdateQuota.maxAuthorizedIpsQuota !== null && (adminToUpdateQuota.currentAuthorizedIpsAllocated + ipLimitDelta) > adminToUpdateQuota.maxAuthorizedIpsQuota) {
                      return { success: false, message: `Updating IP limit would exceed your IP allocation quota. Change: ${ipLimitDelta > 0 ? '+' : ''}${ipLimitDelta}, Current Allocation: ${adminToUpdateQuota.currentAuthorizedIpsAllocated}, Limit: ${adminToUpdateQuota.maxAuthorizedIpsQuota}.`};
@@ -1165,10 +1206,6 @@ export async function updateAccessCodeAction(
         }
 
         if (!changed) return { success: true, message: 'No changes detected.' };
-
-        if (changed) {
-            try { codeToUpdate.lastAuthorizedAt = formatISO(new Date()); } catch { codeToUpdate.lastAuthorizedAt = null; }
-        }
         
         codes[codeIndex] = codeToUpdate;
         const writeSuccessCodes = await writeAccessCodes(codes);
@@ -1196,8 +1233,8 @@ export async function renewAccessCodeAction(
     renewalUnit: 'days' | 'months' | 'years'
 ): Promise<{ success: boolean; message: string; newExpiryDate?: string }> {
     if (!codeId) return { success: false, message: 'Access code ID required.' };
-    if (renewalValue <= 0 && renewalUnit !== 'days') { // Allow 0 days for unlimited renewal
-        return { success: false, message: 'Renewal period must be positive for months/years.' };
+    if (renewalValue <= 0 && renewalUnit !== 'days') { 
+        return { success: false, message: 'Renewal period must be positive for months/years (or 0 for unlimited days).' };
     }
      if (actingAdmin.role === 'admin' && actingAdmin.adminAccountExpiresAt && isBefore(parseISO(actingAdmin.adminAccountExpiresAt), new Date())) {
         return { success: false, message: "Your admin account is expired. Cannot renew codes."};
@@ -1213,6 +1250,8 @@ export async function renewAccessCodeAction(
         if (actingAdmin.role === 'admin' && codeToRenew.generatedByAdminId !== actingAdmin.id) {
             return { success: false, message: 'Unauthorized: You can only renew codes you generated.'};
         }
+        
+        // Day quota check for non-sudo admins is removed from individual code renewal. Admin account must be active.
 
         const now = new Date();
         let baseDateForRenewal = new Date(now); 
@@ -1232,17 +1271,16 @@ export async function renewAccessCodeAction(
 
         codeToRenew.expiresAt = newExpiryDateISO;
         codeToRenew.isActive = true; 
-        try {
-            codeToRenew.lastAuthorizedAt = formatISO(now); 
-        } catch {
-            codeToRenew.lastAuthorizedAt = null;
-        }
-        
+        codeToRenew.originalValidityValue = renewalValue; // Store the latest renewal values
+        codeToRenew.originalValidityUnit = renewalUnit;
+
         codes[codeIndex] = codeToRenew;
         const writeSuccessCodes = await writeAccessCodes(codes);
         if (!writeSuccessCodes) {
             return { success: false, message: 'Failed to save renewed code.' };
         }
+        
+        // IP and day quotas for admin are handled at code generation/ipLimit update, not simple renewal of code's own expiry
 
         return { success: true, message: `Code renewed for ${renewalValue} ${renewalUnit}.`, newExpiryDate: newExpiryDateISO };
     } catch (e) {
@@ -1263,7 +1301,6 @@ export async function clearAuthorizedIpForCodeAction(actingAdmin: AdminSessionDa
         if (actingAdmin.role === 'admin' && codeData.generatedByAdminId !== actingAdmin.id) {
             return { success: false, message: 'Unauthorized: You can only clear IPs for codes you generated.'};
         }
-         // Non-sudo admin cannot update if their own account is expired
          if (actingAdmin.role === 'admin' && actingAdmin.adminAccountExpiresAt && isBefore(parseISO(actingAdmin.adminAccountExpiresAt), new Date())) {
              return { success: false, message: "Your admin account is expired. Cannot clear IPs for codes."};
         }
@@ -1287,8 +1324,7 @@ export async function clearAuthorizedIpForCodeAction(actingAdmin: AdminSessionDa
         }
 
         codeData.authorizedIps = []; 
-        try { codeData.lastAuthorizedAt = formatISO(new Date()); } catch { codeData.lastAuthorizedAt = null; }
-
+        
         codes[codeIndex] = codeData;
         const writeSuccess = await writeAccessCodes(codes);
         let message = `Cleared ${deauthSuccessCount} of ${totalIpsToClear} authorized IPs from ControlD.`;
@@ -1311,11 +1347,10 @@ export async function deleteAccessCodeAction(actingAdmin: AdminSessionData | nul
 
         const codeToDelete = codes[codeIndex];
         
-        if (actingAdmin) { // If an admin is performing the action (not automated cleanup)
+        if (actingAdmin) { 
             if (actingAdmin.role === 'admin' && codeToDelete.generatedByAdminId !== actingAdmin.id) {
                  return { success: false, message: 'Unauthorized: You can only delete codes you generated.'};
             }
-             // Non-sudo admin cannot delete if their own account is expired
             if (actingAdmin.role === 'admin' && actingAdmin.adminAccountExpiresAt && isBefore(parseISO(actingAdmin.adminAccountExpiresAt), new Date())) {
                 return { success: false, message: "Your admin account is expired. Cannot delete codes."};
             }
@@ -1350,9 +1385,9 @@ export async function deleteAccessCodeAction(actingAdmin: AdminSessionData | nul
         if (generatingAdminId !== 'sudo_env') {
             let admins = await readAdministrators();
             const adminIdx = admins.findIndex(a => a.id === generatingAdminId);
-            if (adminIdx !== -1 && admins[adminIdx].role === 'admin') { // Ensure it's a non-sudo admin
+            if (adminIdx !== -1 && admins[adminIdx].role === 'admin') { 
                 admins[adminIdx].currentAuthorizedIpsAllocated = Math.max(0, admins[adminIdx].currentAuthorizedIpsAllocated - codeToDelete.ipLimit);
-                // Day quota refund is no longer applicable here
+                // Day quota refund based on original duration is removed
                 await writeAdministrators(admins);
             }
         }
@@ -1446,9 +1481,9 @@ export async function recalculateAdminUsage(adminId: string): Promise<boolean> {
     });
 
     adminToUpdate.currentAuthorizedIpsAllocated = newCurrentAuthorizedIpsAllocated;
-    // adminToUpdate.currentCodeGenerationDaysUsed no longer exists
 
     return writeAdministrators(allAdmins);
 }
 
     
+
