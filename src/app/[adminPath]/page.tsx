@@ -5,6 +5,11 @@ import AdminDashboardWrapper from '@/components/admin-dashboard-wrapper';
 export default function DynamicAdminPage({ params }: { params: { adminPath: string } }) {
   const expectedAdminPath = process.env.ADMIN_ROUTE_SECRET;
 
+  if (!expectedAdminPath || expectedAdminPath === "generatethispart" || expectedAdminPath.length < 10) {
+    console.error("CRITICAL: ADMIN_ROUTE_SECRET is not configured or is too weak. Admin page is inaccessible.");
+    notFound();
+  }
+
   // Check if the accessed path matches the secret path from environment variables
   if (params.adminPath !== expectedAdminPath) {
     console.warn(`Admin path mismatch: Accessed /${params.adminPath}, expected /${expectedAdminPath}`);
