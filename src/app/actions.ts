@@ -320,9 +320,9 @@ async function _callControlDApi(method: 'POST' | 'DELETE', ipAddress: string, de
     return { success: false, message: 'Server configuration error: Missing Device ID for API call.' };
   }
 
-  const ipRegex = /^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$/;
+  const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/; // Corrected: \. instead of \\.
   if (!ipRegex.test(ipAddress)) {
-      return { success: false, message: 'Invalid IP address format.' };
+      return { success: false, message: 'Invalid IP address format provided to API call.' };
   }
 
   const payload = new URLSearchParams({ "device_id": deviceId, "ips[]": ipAddress });
@@ -392,7 +392,7 @@ export async function authorizeIpWithCodeAction(accessCode: string, newIpAddress
    if (!accessCode || !newIpAddress || !targetDeviceId) {
         return { success: false, message: 'Access code, IP address, and target device are required.' };
    }
-   const ipRegex = /^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$/;
+   const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/; // Corrected: \. instead of \\.
    if (!ipRegex.test(newIpAddress)) {
        return { success: false, message: 'The provided IP address format is invalid.' };
    }
@@ -530,7 +530,7 @@ export async function addDeviceConfigAction(
     if (!/^[a-zA-Z0-9]{10,}$/.test(deviceId)) {
         return { success: false, message: 'Invalid ControlD Device ID format. Must be alphanumeric and at least 10 characters.' };
     }
-    const ipRegex = /^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$/;
+    const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/; // Corrected: \. instead of \\.
     if (!ipRegex.test(primaryDns)) return { success: false, message: 'Invalid Primary DNS IP format.'};
     if (!ipRegex.test(secondaryDns)) return { success: false, message: 'Invalid Secondary DNS IP format.'};
 
@@ -569,7 +569,7 @@ export async function updateDeviceConfigAction(
 ): Promise<{ success: boolean; message: string }> {
     if (!id) return { success: false, message: 'Device internal ID is required.' };
 
-    const ipRegex = /^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$/;
+    const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/; // Corrected: \. instead of \\.
     if (updates.primaryDns && !ipRegex.test(updates.primaryDns)) return { success: false, message: 'Invalid Primary DNS IP format.'};
     if (updates.secondaryDns && !ipRegex.test(updates.secondaryDns)) return { success: false, message: 'Invalid Secondary DNS IP format.'};
     
@@ -1486,4 +1486,6 @@ export async function recalculateAdminUsage(adminId: string): Promise<boolean> {
 }
 
     
+
+
 
