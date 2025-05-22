@@ -3,44 +3,44 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function TermsPage() {
   return (
-    <main className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center p-4 sm:p-8 lg:p-12 text-right" dir="rtl">
+    <main className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center p-4 sm:p-8 lg:p-12" dir="ltr">
       <Card className="w-full max-w-3xl">
         <CardHeader>
-          <CardTitle className="text-2xl font-bold text-center">شرایط خدمات</CardTitle>
+          <CardTitle className="text-2xl font-bold text-center">Terms of Service</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-muted-foreground">
           <p>
-            به مدیر ControlD خوش آمدید! این شرایط و ضوابط، قوانین و مقررات استفاده از وب‌سایت و خدمات ما را مشخص می‌کند.
+            Welcome to ControlD Manager! These terms and conditions outline the rules and regulations for the use of our website and services.
           </p>
           <p>
-            با دسترسی به این وب‌سایت، فرض می‌کنیم که شما این شرایط و ضوابط را می‌پذیرید. اگر با تمام شرایط و ضوابط مندرج در این صفحه موافق نیستید، از ادامه استفاده از مدیر ControlD خودداری کنید.
+            By accessing this website, we assume you accept these terms and conditions. Do not continue to use ControlD Manager if you do not agree to take all of the terms and conditions stated on this page.
           </p>
-          <h3 className="font-semibold text-foreground pt-4">توضیحات سرویس</h3>
+          <h3 className="font-semibold text-foreground pt-4">Service Description</h3>
           <p>
-            مدیر ControlD یک رابط کاربری ساده‌شده برای تعامل با API ControlD جهت تایید IP با استفاده از کدهای دسترسی از پیش تولید شده فراهم می‌کند. این سرویس دسترسی به ویژگی‌های فیلترینگ DNS و پروکسی ControlD را تسهیل می‌بخشد. کاربران می توانند از بین پروفایل های دستگاه ControlD پیکربندی شده توسط مدیر، یکی را برای فعال سازی IP خود انتخاب کنند.
+            ControlD Manager provides a simplified interface to interact with the ControlD API for IP authorization using pre-generated access codes. This service facilitates access to ControlD's DNS filtering and proxy features. Users can select from admin-configured ControlD device profiles to activate their IP.
           </p>
-          <h3 className="font-semibold text-foreground pt-4">کدهای دسترسی</h3>
+          <h3 className="font-semibold text-foreground pt-4">Access Codes</h3>
           <p>
-            کدهای دسترسی از طریق فروشندگان شخص ثالث مجاز یا توسط مدیر سرویس ارائه می‌شوند. هر کد برای یک دوره از پیش تعیین شده (مثلاً تعداد روزها) از تاریخ تولید یا فعال‌سازی آن، همانطور که در رکورد مربوطه ذکر شده، معتبر است. کدها امکان تایید یک آدرس IP واحد در یک زمان را با پیکربندی دستگاه ControlD (پروفایل ISP) انتخاب شده توسط کاربر، فراهم می‌کنند. به اشتراک‌گذاری یا فروش مجدد کدها اکیداً ممنوع است مگر اینکه صراحتاً توسط مدیر مجاز شده باشد. کدها در صورت انقضا یا غیرفعال شدن دستی توسط مدیر، ممکن است غیرفعال شوند.
+            Access codes are provided through authorized third-party resellers or by the service administrator. Each code is valid for a predetermined period (e.g., a number of days) from its generation or activation date, as noted in its record. Codes allow the authorization of a single IP address at a time with the ControlD device configuration (ISP profile) chosen by the user. Sharing or reselling codes is strictly prohibited unless explicitly authorized by the administrator. Codes may be deactivated upon expiry or manually by an administrator.
           </p>
-          <h3 className="font-semibold text-foreground pt-4">تایید IP و انتخاب دستگاه</h3>
+          <h3 className="font-semibold text-foreground pt-4">IP Authorization and Device Selection</h3>
           <p>
-            استفاده از یک کد دسترسی معتبر و فعال، آدرس IP عمومی فعلی کاربر (یا IP دستی وارد شده) را با سرویس ControlD مرتبط با پیکربندی دستگاه (پروفایل ISP) انتخابی توسط کاربر، تایید می‌کند. تایید یک IP جدید روی یک دستگاه، به طور ضمنی جایگزین هر آدرس IP قبلاً تایید شده مرتبط با آن کد دسترسی خاص می‌شود، حتی اگر روی دستگاه دیگری بوده باشد (IP قبلی از دستگاه قبلی حذف خواهد شد). مسئولیت اطمینان از تایید آدرس IP صحیح و انتخاب دستگاه مناسب بر عهده کاربر است. سرویس سعی در تشخیص IP کاربر دارد، اما دقت آن تضمین نمی‌شود. DNS سرورهای خاص مربوط به دستگاه انتخاب شده، پس از تایید موفقیت آمیز به کاربر نمایش داده می شود.
+            Using a valid, active access code authorizes the user's current public IP address (or manually entered IP) with the ControlD service, associated with the device configuration (ISP profile) selected by the user. Authorizing a new IP on a device implicitly replaces any previously authorized IP address associated with that specific access code, even if it was on a different device (the old IP will be de-authorized from the previous device). It is the user's responsibility to ensure the correct IP address is being authorized and the appropriate device is selected. The service attempts to detect the user's IP, but accuracy is not guaranteed. The specific DNS servers related to the chosen device will be displayed to the user upon successful authorization.
           </p>
-           <h3 className="font-semibold text-foreground pt-4">سلب مسئولیت</h3>
+           <h3 className="font-semibold text-foreground pt-4">Disclaimer</h3>
            <p>
-             این سرویس "همانطور که هست" بدون هیچ‌گونه ضمانتی، صریح یا ضمنی، ارائه می‌شود. ما مسئولیتی در قبال در دسترس بودن، عملکرد، امنیت یا شیوه‌های حفظ حریم خصوصی سرویس اصلی ControlD (<a href="https://controld.com" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">controld.com</a>) نداریم. ما دسترسی بدون وقفه به این پورتال تایید یا خود سرویس ControlD را تضمین نمی‌کنیم. از هر دو سرویس با مسئولیت خود استفاده کنید. ما در قبال هیچ‌گونه مشکلی که ناشی از تشخیص یا تایید نادرست IP باشد، مسئولیتی نداریم.
+             This service is provided "as is" without any warranties, express or implied. We are not responsible for the availability, performance, security, or privacy practices of the underlying ControlD service (<a href="https://controld.com" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">controld.com</a>). We do not guarantee uninterrupted access to this authorization portal or the ControlD service itself. Use both services at your own risk. We are not liable for any issues arising from incorrect IP detection or authorization.
            </p>
-           <h3 className="font-semibold text-foreground pt-4">محدودیت مسئولیت</h3>
+           <h3 className="font-semibold text-foreground pt-4">Limitation of Liability</h3>
            <p>
-             تحت هیچ شرایطی مدیر ControlD، اپراتورها یا وابستگان آن در قبال هرگونه خسارت مستقیم، غیرمستقیم، اتفاقی، خاص یا تبعی ناشی از یا به هر نحوی مرتبط با استفاده شما از این وب‌سایت یا سرویس ControlD مرتبط، اعم از اینکه بر اساس قرارداد، شبه‌جرم، مسئولیت مطلق یا غیره باشد، مسئول نخواهند بود.
+             In no event shall ControlD Manager, its operators, or affiliates be liable for any direct, indirect, incidental, special, or consequential damages arising out of or in any way connected with your use of this website or the associated ControlD service, whether based on contract, tort, strict liability, or otherwise.
            </p>
-          <h3 className="font-semibold text-foreground pt-4">قانون حاکم</h3>
+          <h3 className="font-semibold text-foreground pt-4">Governing Law</h3>
           <p>
-            این شرایط مطابق با قوانین [قلمرو قضایی خود را مشخص کنید - مثلاً ایالت کالیفرنیا] تفسیر و اداره خواهد شد و شما برای حل و فصل هرگونه اختلاف به صلاحیت غیر انحصاری دادگاه‌های ایالتی و فدرال واقع در [قلمرو قضایی خود را مشخص کنید - مثلاً کالیفرنیا] تسلیم می‌شوید.
+            These terms will be governed by and interpreted in accordance with the laws of [Specify Your Jurisdiction - e.g., the State of California], and you submit to the non-exclusive jurisdiction of the state and federal courts located in [Specify Your Jurisdiction - e.g., California] for the resolution of any disputes.
           </p>
            <p className="pt-4 text-sm">
-             آخرین به‌روزرسانی: {new Date().toLocaleDateString('fa-IR')}
+             Last updated: {new Date().toLocaleDateString('en-US')}
            </p>
         </CardContent>
       </Card>

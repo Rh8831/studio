@@ -61,9 +61,6 @@ import {
 } from '@/app/actions';
 
 const ipAddressRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
-const optionalIpAddress = z.string().refine(val => val === '' || ipAddressRegex.test(val), {
-  message: "Invalid IP address format, or leave empty."
-}).optional();
 
 const generateCodeSchema = z.object({
   validityDays: z.coerce.number().min(0, { message: 'Validity must be 0 (unlimited) or more days.' }),
@@ -72,7 +69,7 @@ const generateCodeSchema = z.object({
 
 const editCodeSchema = z.object({
   expiresAt: z.string().refine(val => {
-      if (val === '') return true;
+      if (val === '') return true; // Allow empty for unlimited
       try { const date = parseISO(val); return isValidDate(date) && !isNaN(date.getTime()); } catch { return false; }
   }, { message: "Invalid date format. Use YYYY-MM-DDTHH:mm:ss.sssZ or empty for unlimited" }),
   notes: z.string().optional(),
@@ -85,8 +82,8 @@ const renewCodeSchema = z.object({
 const deviceConfigSchema = z.object({
     name: z.string().min(1, { message: "Device name is required."}).max(50, {message: "Name too long"}),
     deviceId: z.string().min(10, {message: "ControlD Device ID seems too short."}).regex(/^[a-zA-Z0-9]+$/, {message: "Device ID should be alphanumeric."}),
-    primaryDns: optionalIpAddress,
-    secondaryDns: optionalIpAddress,
+    primaryDns: z.string().regex(ipAddressRegex, { message: "Primary DNS must be a valid IP address."}),
+    secondaryDns: z.string().regex(ipAddressRegex, { message: "Secondary DNS must be a valid IP address."}),
 });
 
 
@@ -221,10 +218,10 @@ export default function AdminDashboardContent() {
         const result = editingDevice
             ? await updateDeviceConfigAction(editingDevice.id, {
                 name: values.name,
-                primaryDns: values.primaryDns || null,
-                secondaryDns: values.secondaryDns || null,
+                primaryDns: values.primaryDns, 
+                secondaryDns: values.secondaryDns,
               })
-            : await addDeviceConfigAction(values.name, values.deviceId, values.primaryDns || null, values.secondaryDns || null);
+            : await addDeviceConfigAction(values.name, values.deviceId, values.primaryDns, values.secondaryDns);
 
         if (result.success) { toast({ title: 'Success', description: result.message }); await fetchData();
         } else toast({ title: 'Error', description: result.message, variant: 'destructive' });
@@ -388,7 +385,7 @@ export default function AdminDashboardContent() {
             <DialogContent className="sm:max-w-[425px]">
                  <DialogHeader><DialogTitle>Edit Code: {editingCode?.code}</DialogTitle><DialogDescription>Modify expiry and notes. Click save.</DialogDescription></DialogHeader>
                 {editingCode && ( <Form {...editCodeForm}><form onSubmit={editCodeForm.handleSubmit(handleUpdateCode)} className="grid gap-4 py-4">
-                    <FormField control={editCodeForm.control} name="expiresAt" render={({ field }) => ( <FormItem><FormLabel>Expires At</FormLabel><FormControl><Input type="text" placeholder="YYYY-MM-DDTHH:mm:ss.sssZ or empty" {...field} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
+                    <FormField control={editCodeForm.control} name="expiresAt" render={({ field }) => ( <FormItem><FormLabel>Expires At</FormLabel><FormControl><Input type="text" placeholder="YYYY-MM-DDTHH:mm:ss.sssZ or empty" {...field} disabled={isPending} /></FormControl><FormDescription>Leave empty for unlimited.</FormDescription><FormMessage /></FormItem> )}/>
                     <FormField control={editCodeForm.control} name="notes" render={({ field }) => ( <FormItem><FormLabel>Notes</FormLabel><FormControl><Textarea placeholder="Admin notes..." {...field} rows={3} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
                     <DialogFooter><DialogClose asChild><Button type="button" variant="outline" disabled={isPending}>Cancel</Button></DialogClose><Button type="submit" disabled={isPending}>{isPending && processingId === editingCode.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Save</Button></DialogFooter>
                 </form></Form> )}
@@ -408,7 +405,7 @@ export default function AdminDashboardContent() {
          <AlertDialog open={!!deletingCode} onOpenChange={(isOpen) => { if (!isPending) setDeletingCode(isOpen ? deletingCode : null); }}>
             <AlertDialogContent>
                 <AlertDialogHeader><AlertDialogTitle className="flex items-center"><AlertTriangle className="text-destructive mr-2 h-5 w-5" />Confirm Deletion</AlertDialogTitle>
-                    <AlertDialogDescription>Delete code <span className="font-bold">{deletingCode?.code}</span>? Authorized IP (if any) will be removed from ControlD. Cannot be undone.</AlertDialogDescription>
+                    <AlertDialogDescription>Delete code <span className="font-bold">{deletingCode?.code}</span>? Authorized IP (if any) will be removed from ControlD. This action cannot be undone.</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter><AlertDialogCancel onClick={() => setDeletingCode(null)} disabled={isPending}>Cancel</AlertDialogCancel>
                     <AlertDialogAction className="bg-destructive hover:bg-destructive/90" onClick={handleDeleteCodeConfirmation} disabled={isPending}>{isPending && processingId === deletingCode?.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Delete Code</AlertDialogAction>
@@ -424,8 +421,8 @@ export default function AdminDashboardContent() {
                 <Form {...deviceConfigForm}><form onSubmit={deviceConfigForm.handleSubmit(handleSaveDeviceConfig)} className="space-y-4 py-4">
                     <FormField control={deviceConfigForm.control} name="name" render={({ field }) => ( <FormItem><FormLabel>Device Name</FormLabel><FormControl><Input placeholder="e.g., AT&T Fiber, Gaming Profile" {...field} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
                     <FormField control={deviceConfigForm.control} name="deviceId" render={({ field }) => ( <FormItem><FormLabel>ControlD Device ID</FormLabel><FormControl><Input placeholder="ControlD's unique device_id string" {...field} disabled={isPending || !!editingDevice} /></FormControl>{!!editingDevice && <FormDescription className="text-xs">Device ID cannot be changed after creation.</FormDescription>}<FormMessage /></FormItem> )}/>
-                    <FormField control={deviceConfigForm.control} name="primaryDns" render={({ field }) => ( <FormItem><FormLabel>Primary DNS (Optional)</FormLabel><FormControl><Input placeholder="e.g., 76.76.2.113" {...field} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
-                    <FormField control={deviceConfigForm.control} name="secondaryDns" render={({ field }) => ( <FormItem><FormLabel>Secondary DNS (Optional)</FormLabel><FormControl><Input placeholder="e.g., 76.76.10.113" {...field} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
+                    <FormField control={deviceConfigForm.control} name="primaryDns" render={({ field }) => ( <FormItem><FormLabel>Primary DNS</FormLabel><FormControl><Input placeholder="e.g., 76.76.2.113" {...field} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
+                    <FormField control={deviceConfigForm.control} name="secondaryDns" render={({ field }) => ( <FormItem><FormLabel>Secondary DNS</FormLabel><FormControl><Input placeholder="e.g., 76.76.10.113" {...field} disabled={isPending} /></FormControl><FormMessage /></FormItem> )}/>
                     <DialogFooter><DialogClose asChild><Button type="button" variant="outline" disabled={isPending}>Cancel</Button></DialogClose><Button type="submit" disabled={isPending}>{isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : (editingDevice ? 'Save Changes' : 'Add Device')}</Button></DialogFooter>
                 </form></Form>
             </DialogContent>
@@ -434,7 +431,7 @@ export default function AdminDashboardContent() {
         <AlertDialog open={!!deletingDevice} onOpenChange={(isOpen) => { if (!isPending) setDeletingDevice(isOpen ? deletingDevice : null); }}>
             <AlertDialogContent>
                 <AlertDialogHeader><AlertDialogTitle className="flex items-center"><AlertTriangle className="text-destructive mr-2 h-5 w-5" />Confirm Device Deletion</AlertDialogTitle>
-                    <AlertDialogDescription>Delete device configuration "<span className="font-bold">{deletingDevice?.name}</span>" (ID: {deletingDevice?.deviceId})? This action cannot be undone. Ensure no access codes rely on this device.</AlertDialogDescription>
+                    <AlertDialogDescription>Delete device configuration "<span className="font-bold">{deletingDevice?.name}</span>" (ID: {deletingDevice?.deviceId})? This action cannot be undone. Ensure no access codes rely on this device. This will NOT remove any IPs authorized to this device from ControlD.</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter><AlertDialogCancel onClick={() => setDeletingDevice(null)} disabled={isPending}>Cancel</AlertDialogCancel><AlertDialogAction className="bg-destructive hover:bg-destructive/90" onClick={handleDeleteDeviceConfirmation} disabled={isPending}>{isPending && processingId === deletingDevice?.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Yes, Delete Device Config</AlertDialogAction></AlertDialogFooter>
             </AlertDialogContent>

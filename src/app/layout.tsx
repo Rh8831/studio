@@ -17,8 +17,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'ControlD Manager Pro | مدیر کنترل دی پرو',
-  description: 'سرویس خود را مدیریت کنید - حریم خصوصی، امنیت، کنترل | Manage Your ControlD Service - Privacy, Security, Control',
+  title: 'ControlD Manager Pro',
+  description: 'Manage Your ControlD Service - Privacy, Security, Control',
 };
 
 export default function RootLayout({
@@ -27,7 +27,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fa" dir="rtl" suppressHydrationWarning>
+    <html lang="en" dir="ltr" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <ThemeProvider
           attribute="class"
