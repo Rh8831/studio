@@ -85,7 +85,7 @@ export default function Home() {
                 } else {
                      const selectedDevice = deviceConfigs.find(d => d.deviceId === selectedDeviceId);
                      const deviceName = selectedDevice ? selectedDevice.name : 'selected device';
-                     setDnsServers(null); // Clear any previous DNS servers
+                     setDnsServers(null); 
                      toast({ title: 'Success', description: `${result.message || `IP ${ipToAuthorize} authorized for ${deviceName}`}. DNS server info for this profile might be incomplete.`, variant: 'default' });
                 }
                 toast({ title: 'Success!', description: result.message || `IP address ${ipToAuthorize} authorized successfully.` });
@@ -102,23 +102,22 @@ export default function Home() {
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       {/* Hero Section */}
-      <section className="relative w-full min-h-[70vh] md:min-h-[80vh] flex items-center justify-center text-center py-12 md:py-24 lg:py-32 xl:py-48 overflow-hidden">
-        <div className="absolute inset-0 z-0 hidden dark:block"> {/* Conditional rendering for dark theme */}
+      <section className="relative w-full min-h-[70vh] md:min-h-[80vh] flex items-center justify-center text-center -mt-16 pt-28 pb-12 md:pt-40 md:pb-24 lg:pt-48 lg:pb-32 xl:pt-64 xl:pb-48 overflow-hidden">
+        <div className="absolute inset-0 z-0 hidden dark:block">
           <Image
             src="https://i.postimg.cc/t4cz6R45/11-1-3-11zon.jpg"
             alt="Abstract Network"
             layout="fill"
             objectFit="cover"
-            className="opacity-70" // Slightly reduced opacity for dark theme
+            className="opacity-70"
             priority
           />
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent z-10"></div>
         </div>
-        {/* Light theme background */}
         <div className="absolute inset-0 z-0 dark:hidden bg-gradient-to-br from-slate-100 to-sky-100"></div>
 
 
-        <div className="container relative z-20 mx-auto px-4 md:px-6"> {/* Increased z-index for content */}
+        <div className="container relative z-20 mx-auto px-4 md:px-6">
           <div className="max-w-3xl mx-auto space-y-6">
             <h1 className="text-5xl font-extrabold tracking-tight sm:text-6xl md:text-7xl lg:text-8xl text-foreground">
               Secure, Control, <span className="text-primary">Accelerate.</span>
@@ -161,7 +160,7 @@ export default function Home() {
                   <CardDescription>Use your code to authorize an IP on a selected profile.</CardDescription>
               </CardHeader>
               <CardContent>
-                   <div className="space-y-8"> {/* Increased spacing */}
+                   <div className="space-y-8">
                       <div className="space-y-2">
                           <Label htmlFor="accessCode" className="font-medium text-base">Access Code</Label>
                            <Input id="accessCode" type="text" placeholder="Enter your access code (e.g., CD-XXXXXXXX)" value={accessCode} onChange={(e) => setAccessCode(e.target.value)} className="text-foreground placeholder:text-muted-foreground focus:ring-primary focus:border-primary text-base p-3" disabled={isAuthorizing} />
@@ -237,7 +236,7 @@ export default function Home() {
             <h2 className="text-3xl font-bold tracking-tight sm:text-5xl text-foreground">Why ControlD is Your Best Choice</h2>
             <p className="max-w-2xl text-muted-foreground md:text-xl/relaxed lg:text-xl">Experience a faster, safer, and more private internet with our powerful suite of tools.</p>
           </div>
-          <div className="mx-auto grid max-w-5xl items-stretch gap-8 sm:grid-cols-2 lg:grid-cols-3"> {/* Changed items-start to items-stretch */}
+          <div className="mx-auto grid max-w-5xl items-stretch gap-8 sm:grid-cols-2 lg:grid-cols-3">
              {[
                { icon: ShieldCheck, title: "Enhanced Privacy", description: "Block trackers, ads, and malicious domains. Keep your browsing habits private with secure DNS." },
                { icon: Zap, title: "Faster Browsing", description: "Optimized DNS resolution means quicker website loading times and a smoother online experience." },
@@ -246,12 +245,12 @@ export default function Home() {
                { icon: CheckCircle, title: "Customizable Filters", description: "Tailor your filtering rules to block specific content categories, services, or create custom rules via the ControlD dashboard." },
                { icon: () => <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 mx-auto text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>, title: "Reliable Infrastructure", description: "Built on a robust global network ensuring high uptime and consistent performance." },
              ].map((feature, index) => (
-                <Card key={index} className="bg-card/70 hover:bg-card border-border/70 hover:border-primary/50 shadow-xl hover:shadow-2xl transition-all duration-300 rounded-xl p-8 flex flex-col items-center text-center transform hover:-translate-y-1 h-full"> {/* Added h-full */}
-                  <div className="p-4 rounded-full bg-primary/10 mb-6 shadow-inner"> {/* Increased padding and margin */}
-                    <feature.icon className="h-10 w-10 text-primary" /> {/* Increased icon size */}
+                <Card key={index} className="bg-card/70 hover:bg-card border-border/70 hover:border-primary/50 shadow-xl hover:shadow-2xl transition-all duration-300 rounded-xl p-8 flex flex-col items-center text-center transform hover:-translate-y-1 h-full">
+                  <div className="p-4 rounded-full bg-primary/10 mb-6 shadow-inner">
+                    <feature.icon className="h-10 w-10 text-primary" />
                   </div>
-                  <h3 className="text-2xl font-semibold text-foreground mb-3">{feature.title}</h3> {/* Increased title size */}
-                  <p className="text-md text-muted-foreground">{feature.description}</p> {/* Increased description size */}
+                  <h3 className="text-2xl font-semibold text-foreground mb-3">{feature.title}</h3>
+                  <p className="text-md text-muted-foreground">{feature.description}</p>
                 </Card>
              ))}
           </div>
@@ -259,11 +258,12 @@ export default function Home() {
       </section>
 
       {/* Footer */}
-       <footer className="flex flex-col gap-2 sm:flex-row py-10 w-full shrink-0 items-center border-t bg-secondary/50 text-muted-foreground"> {/* Increased padding */}
-        <div className="container mx-auto px-4 md:px-6 flex flex-col sm:flex-row items-center justify-between text-md"> {/* Increased text size */}
+       <footer className="flex flex-col gap-2 sm:flex-row py-10 w-full shrink-0 items-center border-t bg-secondary/50 text-muted-foreground">
+        <div className="container mx-auto px-4 md:px-6 flex flex-col sm:flex-row items-center justify-between text-md">
             <p>&copy; {new Date().getFullYear()} ControlD Manager. All rights reserved.</p>
         </div>
       </footer>
     </div>
   );
 }
+
