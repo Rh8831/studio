@@ -103,33 +103,37 @@ export default function Home() {
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       {/* Hero Section */}
       <section className="relative w-full min-h-[70vh] md:min-h-[80vh] flex items-center justify-center text-center py-12 md:py-24 lg:py-32 xl:py-48 overflow-hidden">
-        <div className="absolute inset-0 z-0">
+        <div className="absolute inset-0 z-0 hidden dark:block"> {/* Conditional rendering for dark theme */}
           <Image
-            src="https://deerdesigner.com/wp-content/uploads/Image-1_1200x790-25.png"
+            src="https://i.postimg.cc/t4cz6R45/11-1-3-11zon.jpg"
             alt="Abstract Network"
             layout="fill"
             objectFit="cover"
-            className="opacity-20 dark:opacity-10"
+            className="opacity-70" // Slightly reduced opacity for dark theme
             priority
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/80 to-background z-10"></div>
+          <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent z-10"></div>
         </div>
-        <div className="container relative z-10 mx-auto px-4 md:px-6">
+        {/* Light theme background */}
+        <div className="absolute inset-0 z-0 dark:hidden bg-gradient-to-br from-slate-100 to-sky-100"></div>
+
+
+        <div className="container relative z-20 mx-auto px-4 md:px-6"> {/* Increased z-index for content */}
           <div className="max-w-3xl mx-auto space-y-6">
-            <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl md:text-6xl lg:text-7xl text-foreground">
+            <h1 className="text-5xl font-extrabold tracking-tight sm:text-6xl md:text-7xl lg:text-8xl text-foreground">
               Secure, Control, <span className="text-primary">Accelerate.</span>
             </h1>
-            <p className="max-w-xl mx-auto text-lg text-muted-foreground md:text-xl">
+            <p className="max-w-xl mx-auto text-lg text-muted-foreground md:text-xl lg:text-2xl">
               Unlock a new era of internet with ControlD. Advanced DNS filtering, robust privacy, and seamless device management.
             </p>
             <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
-               <Button asChild size="lg" className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg hover:shadow-xl transition-shadow duration-300 w-full sm:w-auto">
+               <Button asChild size="lg" className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg hover:shadow-xl transition-shadow duration-300 transform hover:scale-105 px-8 py-4 text-lg w-full sm:w-auto">
                    <a href="#activate">
                        Activate Your Code
                        <KeyRound className="ml-2 h-5 w-5" />
                    </a>
                </Button>
-               <Button asChild variant="outline" size="lg" className="border-primary text-primary hover:bg-primary/10 hover:text-primary shadow-md hover:shadow-lg transition-shadow duration-300 w-full sm:w-auto">
+               <Button asChild variant="outline" size="lg" className="border-primary text-primary hover:bg-primary/10 hover:text-primary shadow-md hover:shadow-lg transition-shadow duration-300 transform hover:scale-105 px-8 py-4 text-lg w-full sm:w-auto">
                 <a href="#features">
                   Explore Features
                   <ArrowRight className="ml-2 h-5 w-5" />
@@ -157,18 +161,18 @@ export default function Home() {
                   <CardDescription>Use your code to authorize an IP on a selected profile.</CardDescription>
               </CardHeader>
               <CardContent>
-                   <div className="space-y-6">
+                   <div className="space-y-8"> {/* Increased spacing */}
                       <div className="space-y-2">
-                          <Label htmlFor="accessCode" className="font-medium">Access Code</Label>
-                           <Input id="accessCode" type="text" placeholder="Enter your access code (e.g., CD-XXXXXXXX)" value={accessCode} onChange={(e) => setAccessCode(e.target.value)} className="text-foreground placeholder:text-muted-foreground focus:ring-primary focus:border-primary" disabled={isAuthorizing} />
+                          <Label htmlFor="accessCode" className="font-medium text-base">Access Code</Label>
+                           <Input id="accessCode" type="text" placeholder="Enter your access code (e.g., CD-XXXXXXXX)" value={accessCode} onChange={(e) => setAccessCode(e.target.value)} className="text-foreground placeholder:text-muted-foreground focus:ring-primary focus:border-primary text-base p-3" disabled={isAuthorizing} />
                       </div>
                        <div className="space-y-2">
-                           <Label htmlFor="manualIp" className="font-medium">IP to Authorize (Optional)</Label>
-                           <Input id="manualIp" type="text" placeholder={detectedIp ? `Current public IP: ${detectedIp}` : 'Enter IP address'} value={manualIp} onChange={(e) => setManualIp(e.target.value)} className="text-foreground placeholder:text-muted-foreground font-mono focus:ring-primary focus:border-primary" disabled={isAuthorizing}/>
-                           <p className="text-xs text-muted-foreground">Leave empty to use the detected IP ({isLoading ? '...' : detectedIp || 'None'}).</p>
+                           <Label htmlFor="manualIp" className="font-medium text-base">IP to Authorize (Optional)</Label>
+                           <Input id="manualIp" type="text" placeholder={detectedIp ? `Current public IP: ${detectedIp}` : 'Enter IP address'} value={manualIp} onChange={(e) => setManualIp(e.target.value)} className="text-foreground placeholder:text-muted-foreground font-mono focus:ring-primary focus:border-primary text-base p-3" disabled={isAuthorizing}/>
+                           <p className="text-sm text-muted-foreground">Leave empty to use the detected IP ({isLoading ? '...' : detectedIp || 'None'}).</p>
                        </div>
                        <div className="space-y-2">
-                          <Label htmlFor="deviceSelect" className="font-medium">Select Profile (ISP/Region)</Label>
+                          <Label htmlFor="deviceSelect" className="font-medium text-base">Select Profile (ISP/Region)</Label>
                           {loadingDevices ? (
                               <div className="flex items-center space-x-2 text-muted-foreground">
                                   <Loader2 className="h-4 w-4 animate-spin mr-2" /> <span>Loading profiles...</span>
@@ -177,12 +181,12 @@ export default function Home() {
                               <p className="text-sm text-destructive">No device profiles configured. Please contact an administrator.</p>
                           ) : (
                               <Select value={selectedDeviceId} onValueChange={setSelectedDeviceId} disabled={isAuthorizing || loadingDevices} dir="ltr">
-                                  <SelectTrigger id="deviceSelect" className="w-full focus:ring-primary focus:border-primary">
+                                  <SelectTrigger id="deviceSelect" className="w-full focus:ring-primary focus:border-primary text-base p-3 h-auto">
                                       <SelectValue placeholder="Select a profile..." />
                                   </SelectTrigger>
                                   <SelectContent>
                                       {deviceConfigs.map((device) => (
-                                          <SelectItem key={device.deviceId} value={device.deviceId}>
+                                          <SelectItem key={device.deviceId} value={device.deviceId} className="text-base">
                                               {device.name}
                                           </SelectItem>
                                       ))}
@@ -190,7 +194,7 @@ export default function Home() {
                               </Select>
                           )}
                        </div>
-                       <Button onClick={handleAuthorizeWithCode} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground text-base py-3 shadow-md hover:shadow-lg transition-shadow" disabled={isAuthorizing || isLoading || !ipForButton || deviceConfigs.length === 0 || !selectedDeviceId}>
+                       <Button onClick={handleAuthorizeWithCode} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground text-lg py-6 shadow-md hover:shadow-lg transition-shadow transform hover:scale-105" disabled={isAuthorizing || isLoading || !ipForButton || deviceConfigs.length === 0 || !selectedDeviceId}>
                            {isAuthorizing ? ( <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Authorizing...</> )
                             : isLoading && !manualIp.trim() ? ( <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Detecting IP...</> )
                             : !ipForButton ? ( <><XCircle className="mr-2 h-4 w-4" /> Enter or Detect IP</> )
@@ -200,25 +204,25 @@ export default function Home() {
                        </Button>
                    </div>
 
-                  {authorizationError && ( <Alert variant="destructive" className="mt-6"><XCircle className="h-4 w-4 mr-2" /><AlertTitle>Authorization Failed</AlertTitle><AlertDescription>{authorizationError}</AlertDescription></Alert> )}
+                  {authorizationError && ( <Alert variant="destructive" className="mt-6 p-4"><XCircle className="h-5 w-5 mr-2" /><AlertTitle className="text-lg">Authorization Failed</AlertTitle><AlertDescription className="text-base">{authorizationError}</AlertDescription></Alert> )}
                   
                   {authorizationMessage && !authorizationError && (
-                      <Alert variant="default" className="mt-6 border-green-500 bg-green-50 dark:bg-green-900/20 dark:border-green-700 text-foreground">
-                          <CheckCircle className="h-4 w-4 mr-2 text-green-600 dark:text-green-400" />
-                          <AlertTitle className="text-green-700 dark:text-green-300 font-semibold">Authorization Processed</AlertTitle>
-                          <AlertDescription className="mt-2 space-y-1">
+                      <Alert variant="default" className="mt-6 border-green-500 bg-green-50 dark:bg-green-900/20 dark:border-green-700 text-foreground p-4">
+                          <CheckCircle className="h-5 w-5 mr-2 text-green-600 dark:text-green-400" />
+                          <AlertTitle className="text-green-700 dark:text-green-300 font-semibold text-lg">Authorization Processed</AlertTitle>
+                          <AlertDescription className="mt-2 space-y-1 text-base">
                               <p>{authorizationMessage}</p>
                               {dnsServers && dnsServers.length > 0 && (
                                   <>
                                   <p className="font-medium mt-2">Use the following DNS servers for the selected device:</p>
-                                  <ul className="list-disc list-inside pl-2 font-mono text-sm">{dnsServers.map((server) => (<li key={server}>{server}</li>))}</ul>
+                                  <ul className="list-disc list-inside pl-2 font-mono text-base">{dnsServers.map((server) => (<li key={server}>{server}</li>))}</ul>
                                   </>
                               )}
                           </AlertDescription>
                       </Alert>
                   )}
 
-                  {!detectedIp && !isLoading && !manualIp.trim() && ( <Alert variant="warning" className="mt-6"><Info className="h-4 w-4 mr-2" /><AlertTitle>IP Detection Note</AlertTitle><AlertDescription>Your IP was not detected. Please enter the desired IP manually.</AlertDescription></Alert> )}
+                  {!detectedIp && !isLoading && !manualIp.trim() && ( <Alert variant="warning" className="mt-6 p-4"><Info className="h-5 w-5 mr-2" /><AlertTitle className="text-lg">IP Detection Note</AlertTitle><AlertDescription className="text-base">Your IP was not detected. Please enter the desired IP manually.</AlertDescription></Alert> )}
               </CardContent>
           </Card>
           <p className="mt-8 text-center text-sm text-muted-foreground">Need an access code? Codes are provided by authorized administrators or resellers.</p>
@@ -231,9 +235,9 @@ export default function Home() {
           <div className="flex flex-col items-center justify-center space-y-4 mb-16">
             <div className="inline-block rounded-lg bg-accent/10 px-4 py-2 text-sm font-medium text-accent border border-accent/20">Key Advantages</div>
             <h2 className="text-3xl font-bold tracking-tight sm:text-5xl text-foreground">Why ControlD is Your Best Choice</h2>
-            <p className="max-w-2xl text-muted-foreground md:text-xl/relaxed">Experience a faster, safer, and more private internet with our powerful suite of tools.</p>
+            <p className="max-w-2xl text-muted-foreground md:text-xl/relaxed lg:text-xl">Experience a faster, safer, and more private internet with our powerful suite of tools.</p>
           </div>
-          <div className="mx-auto grid max-w-5xl items-start gap-8 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mx-auto grid max-w-5xl items-stretch gap-8 sm:grid-cols-2 lg:grid-cols-3"> {/* Changed items-start to items-stretch */}
              {[
                { icon: ShieldCheck, title: "Enhanced Privacy", description: "Block trackers, ads, and malicious domains. Keep your browsing habits private with secure DNS." },
                { icon: Zap, title: "Faster Browsing", description: "Optimized DNS resolution means quicker website loading times and a smoother online experience." },
@@ -242,12 +246,12 @@ export default function Home() {
                { icon: CheckCircle, title: "Customizable Filters", description: "Tailor your filtering rules to block specific content categories, services, or create custom rules via the ControlD dashboard." },
                { icon: () => <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 mx-auto text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>, title: "Reliable Infrastructure", description: "Built on a robust global network ensuring high uptime and consistent performance." },
              ].map((feature, index) => (
-                <Card key={index} className="bg-card/50 hover:bg-card/80 border-border/70 hover:border-primary/50 shadow-lg hover:shadow-xl transition-all duration-300 rounded-xl p-6 flex flex-col items-center text-center">
-                  <div className="p-3 rounded-full bg-primary/10 mb-4">
-                    <feature.icon className="h-8 w-8 text-primary" />
+                <Card key={index} className="bg-card/70 hover:bg-card border-border/70 hover:border-primary/50 shadow-xl hover:shadow-2xl transition-all duration-300 rounded-xl p-8 flex flex-col items-center text-center transform hover:-translate-y-1 h-full"> {/* Added h-full */}
+                  <div className="p-4 rounded-full bg-primary/10 mb-6 shadow-inner"> {/* Increased padding and margin */}
+                    <feature.icon className="h-10 w-10 text-primary" /> {/* Increased icon size */}
                   </div>
-                  <h3 className="text-xl font-semibold text-foreground mb-2">{feature.title}</h3>
-                  <p className="text-sm text-muted-foreground">{feature.description}</p>
+                  <h3 className="text-2xl font-semibold text-foreground mb-3">{feature.title}</h3> {/* Increased title size */}
+                  <p className="text-md text-muted-foreground">{feature.description}</p> {/* Increased description size */}
                 </Card>
              ))}
           </div>
@@ -255,10 +259,9 @@ export default function Home() {
       </section>
 
       {/* Footer */}
-       <footer className="flex flex-col gap-2 sm:flex-row py-8 w-full shrink-0 items-center border-t bg-secondary/50 text-muted-foreground">
-        <div className="container mx-auto px-4 md:px-6 flex flex-col sm:flex-row items-center justify-between text-sm">
+       <footer className="flex flex-col gap-2 sm:flex-row py-10 w-full shrink-0 items-center border-t bg-secondary/50 text-muted-foreground"> {/* Increased padding */}
+        <div className="container mx-auto px-4 md:px-6 flex flex-col sm:flex-row items-center justify-between text-md"> {/* Increased text size */}
             <p>&copy; {new Date().getFullYear()} ControlD Manager. All rights reserved.</p>
-            {/* Links to terms and privacy removed */}
         </div>
       </footer>
     </div>
