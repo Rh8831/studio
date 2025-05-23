@@ -8,10 +8,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ShieldAlert, KeyRound, Loader2 } from 'lucide-react';
-import { verifyAdminCredentials, type AdminSessionData } from '@/app/actions'; // AdminSessionData
+import { verifyAdminCredentials, type AdminSessionData } from '@/app/actions';
 import AdminDashboardContent from './admin-dashboard-content';
 
-const ADMIN_SESSION_KEY = 'admin_session_data_v2'; // Changed key to avoid conflicts with old structure
+const ADMIN_SESSION_KEY = 'admin_session_data_v2';
+const SEVEN_DAYS_IN_MS = 7 * 24 * 60 * 60 * 1000;
+
+interface StoredAdminSession {
+  adminData: AdminSessionData;
+  sessionExpiryTimestamp: number;
+}
 
 export default function AdminDashboardWrapper() {
   const [loggedInAdmin, setLoggedInAdmin] = useState<AdminSessionData | null>(null);
@@ -25,14 +31,15 @@ export default function AdminDashboardWrapper() {
   useEffect(() => {
     // Try to load session from localStorage on initial mount
     try {
-        const storedSession = localStorage.getItem(ADMIN_SESSION_KEY);
-        if (storedSession) {
-            const sessionData = JSON.parse(storedSession) as AdminSessionData;
-            // Basic validation: check if essential fields exist
-            if (sessionData && sessionData.id && sessionData.username && sessionData.role) {
-                 setLoggedInAdmin(sessionData);
+        const storedSessionString = localStorage.getItem(ADMIN_SESSION_KEY);
+        if (storedSessionString) {
+            const storedSession = JSON.parse(storedSessionString) as StoredAdminSession;
+            // Basic validation and expiry check
+            if (storedSession && storedSession.adminData && storedSession.adminData.id && 
+                storedSession.sessionExpiryTimestamp && Date.now() < storedSession.sessionExpiryTimestamp) {
+                 setLoggedInAdmin(storedSession.adminData);
             } else {
-                localStorage.removeItem(ADMIN_SESSION_KEY); // Clear invalid session
+                localStorage.removeItem(ADMIN_SESSION_KEY); // Clear invalid or expired session
             }
         }
     } catch (e) {
@@ -45,7 +52,12 @@ export default function AdminDashboardWrapper() {
   const updateAdminSession = (updatedAdminData: AdminSessionData) => {
     setLoggedInAdmin(updatedAdminData);
      try {
-          localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(updatedAdminData));
+          const newSessionExpiryTimestamp = Date.now() + SEVEN_DAYS_IN_MS;
+          const sessionToStore: StoredAdminSession = {
+            adminData: updatedAdminData,
+            sessionExpiryTimestamp: newSessionExpiryTimestamp,
+          };
+          localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(sessionToStore));
       } catch (e) {
           console.error("Error updating admin session in localStorage:", e);
       }
@@ -58,13 +70,16 @@ export default function AdminDashboardWrapper() {
     setIsChecking(true);
     const result = await verifyAdminCredentials(username, password);
     if (result.success && result.admin) {
-      // result.admin is already AdminSessionData (password omitted by server action)
+      const sessionExpiryTimestamp = Date.now() + SEVEN_DAYS_IN_MS;
+      const sessionToStore: StoredAdminSession = {
+        adminData: result.admin,
+        sessionExpiryTimestamp: sessionExpiryTimestamp,
+      };
       setLoggedInAdmin(result.admin);
       try {
-          localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(result.admin));
+          localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(sessionToStore));
       } catch (e) {
           console.error("Error saving admin session to localStorage:", e);
-          // Proceed without localStorage if it fails
       }
     } else {
       setError(result.message);
@@ -147,4 +162,3 @@ export default function AdminDashboardWrapper() {
     </main>
   );
 }
-
