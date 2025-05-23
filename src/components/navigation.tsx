@@ -3,17 +3,17 @@
 
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetTrigger, SheetClose } from '@/components/ui/sheet'; // Added SheetClose
+import { Sheet, SheetContent, SheetTrigger, SheetClose } from '@/components/ui/sheet';
 import { Menu, ShieldCheck, KeyRound } from 'lucide-react';
 import { ModeToggle } from './mode-toggle';
-import { usePathname } from 'next/navigation'; // To close sheet on navigation
+import { usePathname } from 'next/navigation';
 
 export function Navigation() {
   const pathname = usePathname();
   const navLinks = [
     { href: '/', label: 'Home / Activate' },
-    { href: '/terms', label: 'Terms' },
-    { href: '/privacy', label: 'Privacy' },
+    // { href: '/terms', label: 'Terms' }, // Removed
+    // { href: '/privacy', label: 'Privacy' }, // Removed
   ];
 
   return (

@@ -85,8 +85,8 @@ export default function Home() {
                 } else {
                      const selectedDevice = deviceConfigs.find(d => d.deviceId === selectedDeviceId);
                      const deviceName = selectedDevice ? selectedDevice.name : 'selected device';
-                     setDnsServers(null);
-                     toast({ title: 'Success (DNS Info Missing)', description: `IP ${ipToAuthorize} authorized for ${deviceName}, but DNS server info for this device profile is incomplete. Please contact an administrator.`, variant: 'warning' });
+                     setDnsServers(null); // Clear any previous DNS servers
+                     toast({ title: 'Success', description: `${result.message || `IP ${ipToAuthorize} authorized for ${deviceName}`}. DNS server info for this profile might be incomplete.`, variant: 'default' });
                 }
                 toast({ title: 'Success!', description: result.message || `IP address ${ipToAuthorize} authorized successfully.` });
             } else {
@@ -105,12 +105,11 @@ export default function Home() {
       <section className="relative w-full min-h-[70vh] md:min-h-[80vh] flex items-center justify-center text-center py-12 md:py-24 lg:py-32 xl:py-48 overflow-hidden">
         <div className="absolute inset-0 z-0">
           <Image
-            src="https://placehold.co/1600x900.png"
+            src="https://deerdesigner.com/wp-content/uploads/Image-1_1200x790-25.png"
             alt="Abstract Network"
             layout="fill"
             objectFit="cover"
             className="opacity-20 dark:opacity-10"
-            data-ai-hint="global network tech"
             priority
           />
           <div className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/80 to-background z-10"></div>
@@ -143,7 +142,7 @@ export default function Home() {
 
       {/* Activation Section */}
       <section id="activate" className="w-full py-16 md:py-24 lg:py-32 bg-secondary/30 border-t border-border">
-        <div className="container mx-auto px-4 md:px-6 max-w-2xl"> 
+        <div className="container mx-auto px-4 md:px-6 max-w-2xl">
           <div className="flex flex-col items-center justify-center space-y-4 text-center mb-12">
               <KeyRound className="h-12 w-12 text-primary" />
               <h2 className="text-3xl font-bold tracking-tight sm:text-4xl text-foreground">Activate Your Service</h2>
@@ -228,7 +227,7 @@ export default function Home() {
 
       {/* Features Section */}
       <section id="features" className="w-full py-16 md:py-24 lg:py-32 bg-background border-t border-border">
-        <div className="container mx-auto px-4 md:px-6 text-center"> 
+        <div className="container mx-auto px-4 md:px-6 text-center">
           <div className="flex flex-col items-center justify-center space-y-4 mb-16">
             <div className="inline-block rounded-lg bg-accent/10 px-4 py-2 text-sm font-medium text-accent border border-accent/20">Key Advantages</div>
             <h2 className="text-3xl font-bold tracking-tight sm:text-5xl text-foreground">Why ControlD is Your Best Choice</h2>
@@ -241,7 +240,7 @@ export default function Home() {
                { icon: Globe, title: "Global Proxy Network", description: "Bypass geo-restrictions and access content from anywhere in the world with our reliable proxy service." },
                { icon: ListChecks, title: "Multi-IP Flexibility", description: "Authorize multiple IP addresses per access code, each potentially on different device profiles. Manage connections seamlessly." },
                { icon: CheckCircle, title: "Customizable Filters", description: "Tailor your filtering rules to block specific content categories, services, or create custom rules via the ControlD dashboard." },
-               { icon: () => <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 mx-auto text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>, title: "Reliable Infrastructure", description: "Built on a robust global network ensuring high uptime and consistent performance." },
+               { icon: () => <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 mx-auto text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>, title: "Reliable Infrastructure", description: "Built on a robust global network ensuring high uptime and consistent performance." },
              ].map((feature, index) => (
                 <Card key={index} className="bg-card/50 hover:bg-card/80 border-border/70 hover:border-primary/50 shadow-lg hover:shadow-xl transition-all duration-300 rounded-xl p-6 flex flex-col items-center text-center">
                   <div className="p-3 rounded-full bg-primary/10 mb-4">
@@ -257,12 +256,9 @@ export default function Home() {
 
       {/* Footer */}
        <footer className="flex flex-col gap-2 sm:flex-row py-8 w-full shrink-0 items-center border-t bg-secondary/50 text-muted-foreground">
-        <div className="container mx-auto px-4 md:px-6 flex flex-col sm:flex-row items-center justify-between text-sm"> 
+        <div className="container mx-auto px-4 md:px-6 flex flex-col sm:flex-row items-center justify-between text-sm">
             <p>&copy; {new Date().getFullYear()} ControlD Manager. All rights reserved.</p>
-            <nav className="flex gap-4 sm:gap-6 mt-4 sm:mt-0"> 
-            <Link href="/terms" className="hover:text-primary hover:underline underline-offset-4">Terms of Service</Link>
-            <Link href="/privacy" className="hover:text-primary hover:underline underline-offset-4">Privacy Policy</Link>
-            </nav>
+            {/* Links to terms and privacy removed */}
         </div>
       </footer>
     </div>
