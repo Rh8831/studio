@@ -12,44 +12,46 @@ import { useEffect, useState } from 'react';
 export function Navigation() {
   const pathname = usePathname();
   const [currentHash, setCurrentHash] = useState('');
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(new Date().getFullYear()); // Initial value for SSR
 
   useEffect(() => {
     // This effect runs only on the client after hydration
-    setCurrentHash(window.location.hash);
+    const updateHash = () => setCurrentHash(window.location.hash);
+    updateHash(); // Set initial hash
+
     setYear(new Date().getFullYear()); // Update year on client to avoid mismatch
 
-    const handleHashChange = () => {
-      setCurrentHash(window.location.hash);
-    };
-    window.addEventListener('hashchange', handleHashChange);
+    window.addEventListener('hashchange', updateHash);
     return () => {
-      window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('hashchange', updateHash);
     };
-  }, []); // Empty dependency array is correct here
+  }, []); 
 
   const navLinks = [
     { href: '/', label: 'Home', icon: HomeIcon },
-    { href: '/#activate', label: 'Activate Service', icon: KeyIcon },
+    { href: '/#activate', label: 'Activate', icon: KeyIcon },
     { href: '/#features', label: 'Features', icon: SparklesIcon },
   ];
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-nebula-border/30 bg-nebula-bg/80 backdrop-blur-lg supports-[backdrop-filter]:bg-nebula-bg/70">
+    <header className="sticky top-0 z-50 w-full border-b border-nebula-border/30 bg-nebula-bg/90 backdrop-blur-md supports-[backdrop-filter]:bg-nebula-bg/80">
       <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-6">
-        <Link href="/" className="flex items-center gap-2.5 text-nebula-foreground">
+        <Link href="/" className="flex items-center gap-2 text-nebula-foreground">
           <ShieldCheck className="h-7 w-7 text-nebula-primary glow-text-primary" />
-          <span className="text-xl font-heading glow-text-primary">ControlD <span className="text-nebula-secondary">Manager</span></span>
+          <span className="text-2xl font-heading">
+            <span className="glow-text-primary">ControlD</span>
+            <span className="text-nebula-secondary glow-text-secondary">Manager</span>
+          </span>
         </Link>
 
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
           {navLinks.map((link) => {
-            const isActive = pathname === link.href || (link.href.includes('#') && currentHash && (pathname + currentHash === link.href));
+            const isActive = (pathname === link.href) || (link.href.includes('#') && (pathname + currentHash === link.href));
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`nav-link transition-colors ${isActive ? 'text-nebula-primary font-semibold' : 'text-nebula-muted-foreground hover:text-nebula-primary'}`}
+                className={`transition-colors ${isActive ? 'text-nebula-primary font-semibold glow-text-primary' : 'text-nebula-muted-foreground hover:text-nebula-primary'}`}
               >
                 {link.label}
               </Link>
@@ -71,7 +73,7 @@ export function Navigation() {
                     <div className="flex flex-col h-full">
                       <nav className="grid gap-4 text-base font-medium mt-8 flex-grow">
                           {navLinks.map((link) => {
-                            const isActive = pathname === link.href || (link.href.includes('#') && currentHash && (pathname + currentHash === link.href));
+                             const isActive = (pathname === link.href) || (link.href.includes('#') && (pathname + currentHash === link.href));
                             return (
                                 <SheetClose asChild key={link.href}>
                                   <Link

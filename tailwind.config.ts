@@ -19,14 +19,15 @@ export default {
     },
   	extend: {
   		colors: {
-        'nebula-bg': 'hsl(var(--nebula-bg))', // #0a0a1a
-        'nebula-card-bg': 'hsl(var(--nebula-card-bg))', // rgba(20, 20, 40, 0.7)
-        'nebula-primary': 'hsl(var(--nebula-primary))', // #00f0ff
-        'nebula-secondary': 'hsl(var(--nebula-secondary))', // #ff00f0
-        'nebula-accent': 'hsl(var(--nebula-accent))', // #8a2be2
-        'nebula-foreground': 'hsl(var(--nebula-foreground))', // #e0e0ff
-        'nebula-muted-foreground': 'hsl(var(--nebula-muted-foreground))', // #a0a0cc
-        'nebula-border': 'hsl(var(--nebula-border))', // rgba(0, 240, 255, 0.2)
+        'nebula-bg': 'hsl(var(--nebula-bg-hsl))',
+        'nebula-card-bg': 'hsl(var(--nebula-card-bg-hsl))',
+        'nebula-primary': 'hsl(var(--nebula-primary-hsl))',
+        'nebula-secondary': 'hsl(var(--nebula-secondary-hsl))',
+        'nebula-accent': 'hsl(var(--nebula-accent-hsl))', // General accent, can be purple or green
+        'nebula-green-accent': 'hsl(var(--nebula-green-accent-hsl))', // Specific green for status
+        'nebula-foreground': 'hsl(var(--nebula-foreground-hsl))',
+        'nebula-muted-foreground': 'hsl(var(--nebula-muted-foreground-hsl))',
+        'nebula-border': 'hsl(var(--nebula-border-hsl))',
         
         // Existing ShadCN variables, will be overridden by globals.css for Nebula theme
         background: 'hsl(var(--background))',
@@ -90,23 +91,23 @@ export default {
   			},
         float: {
           '0%, 100%': { transform: 'translateY(0px)' },
-          '50%': { transform: 'translateY(-20px)' },
+          '50%': { transform: 'translateY(-10px)' }, // Reduced float amount
         },
         glowPulse: {
           '0%, 100%': { opacity: '0.7', transform: 'scale(1)' },
-          '50%': { opacity: '1', transform: 'scale(1.05)' },
+          '50%': { opacity: '1', transform: 'scale(1.03)' },
         },
   		},
   		animation: {
   			'accordion-down': 'accordion-down 0.2s ease-out',
   			'accordion-up': 'accordion-up 0.2s ease-out',
-        'float': 'float 6s ease-in-out infinite',
-        'pulse-slow': 'glowPulse 5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+        'float': 'float 8s ease-in-out infinite',
+        'pulse-slow': 'glowPulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
   		},
       boxShadow: {
-        'glow-primary': '0 0 15px hsl(var(--nebula-primary-hsl), 0.5), 0 0 20px hsl(var(--nebula-primary-hsl), 0.3)',
-        'glow-secondary': '0 0 15px hsl(var(--nebula-secondary-hsl), 0.5), 0 0 20px hsl(var(--nebula-secondary-hsl), 0.3)',
-        'glow-accent': '0 0 15px hsl(var(--nebula-accent-hsl), 0.5), 0 0 20px hsl(var(--nebula-accent-hsl), 0.3)',
+        'glow-primary': '0 0 15px hsl(var(--nebula-primary-hsl), 0.6), 0 0 20px hsl(var(--nebula-primary-hsl), 0.4)',
+        'glow-secondary': '0 0 15px hsl(var(--nebula-secondary-hsl), 0.6), 0 0 20px hsl(var(--nebula-secondary-hsl), 0.4)',
+        'glow-accent': '0 0 15px hsl(var(--nebula-accent-hsl), 0.6), 0 0 20px hsl(var(--nebula-accent-hsl), 0.4)',
       }
   	}
   },

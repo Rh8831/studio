@@ -8,13 +8,13 @@ import { ThemeProvider } from "@/components/theme-provider";
 
 const inter = Inter({
   subsets: ['latin'],
-  variable: '--font-inter', // Using CSS variable for Inter
+  variable: '--font-inter', 
 });
 
 const rajdhani = Rajdhani({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
-  variable: '--font-rajdhani', // Using CSS variable for Rajdhani
+  variable: '--font-rajdhani', 
 });
 
 export const metadata: Metadata = {

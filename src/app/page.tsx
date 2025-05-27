@@ -2,9 +2,8 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { useEffect, useState, useTransition } from 'react';
-import { KeyRound, Wifi, XCircle, Loader2, Info, ArrowRight, CheckCircle as LucideCheckCircle, ShieldCheck as LucideShieldCheck, Zap as LucideZap, Globe as LucideGlobe, ListChecks as LucideListChecks, Rocket, LockKeyhole, EyeOff, SlidersHorizontal, Server, Shuffle, Menu, UserCheck } from 'lucide-react';
+import { KeyRound, Wifi, XCircle, Loader2, Info, ArrowRight, ShieldCheck as LucideShieldCheck, Zap as LucideZap, Globe as LucideGlobe, ListChecks as LucideListChecks, EyeOff, Rocket, LockKeyhole, SlidersHorizontal, UserCheck } from 'lucide-react';
 
 import { Button as ShadButton } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -45,7 +44,7 @@ export default function Home() {
                 setDetectedIp(ipData.ip);
             } catch (error) {
                 console.error("Failed to fetch IP:", error);
-                toast({ title: 'IP Detection Error', description: 'Your IP was not detected. Please enter it manually.', variant: 'warning' });
+                toast({ title: 'IP Detection Error', description: 'Your IP address was not detected. Please enter it manually.', variant: 'warning' });
             } finally {
                 setIpLoading(false);
             }
@@ -85,14 +84,10 @@ export default function Home() {
                 if (result.dnsServers && result.dnsServers.length > 0) {
                     setDnsServers(result.dnsServers);
                 } else {
-                    const selectedDevice = deviceConfigs.find(d => d.deviceId === selectedDeviceId);
-                    const deviceName = selectedDevice ? selectedDevice.name : 'selected device';
+                    // This case should be less common if DNS is mandatory for device configs
                     setDnsServers(null);
-                    toast({ title: 'Success', description: `${result.message || `IP ${ipToAuthorize} authorized for ${deviceName}`}. DNS server info for this profile might be incomplete.`, variant: 'default' });
                 }
-                if (result.message) { 
-                   toast({ title: 'Success!', description: result.message });
-                }
+                toast({ title: 'Success!', description: result.message || `IP address ${ipToAuthorize} authorized successfully.` });
             } else {
                 setAuthorizationError(result.message || 'Error authorizing IP.');
                 toast({ title: 'Authorization Failed', description: result.message || `Error authorizing IP ${ipToAuthorize}.`, variant: 'destructive' });
@@ -107,27 +102,26 @@ export default function Home() {
         { title: "Unmatched Performance", description: "Fast IP authorization, global profile access for optimized routing.", icon: Rocket, metric: "Instant", metricColor: "text-nebula-primary" },
         { title: "Military-Grade Security", description: "Secure server-side API key management for your peace of mind.", icon: LockKeyhole, metric: "End-to-End", metricColor: "text-nebula-secondary" },
         { title: "True Privacy", description: "Your IP data handled with discretion. We facilitate your privacy through ControlD.", icon: EyeOff, metric: "Guaranteed", metricColor: "text-nebula-accent" },
-        { title: "Flexible Control", description: "Multi-IP authorization per code, choice of device profiles.", icon: SlidersHorizontal, metricColor: "text-green-400", metricLabel: "Multi-IP" },
+        { title: "Flexible Control", description: "Multi-IP authorization per code, choice of device profiles.", icon: SlidersHorizontal, metricColor: "text-nebula-green-accent", metricLabel: "Multi-IP Capable" },
     ];
 
   return (
     <div className="font-sans bg-nebula-bg text-nebula-foreground min-h-screen overflow-x-hidden">
-        <div className="orb orb-1"></div>
-        <div className="orb orb-2"></div>
+        {/* Removed Orbs for cleaner look based on new image */}
 
-        {/* New Hero Section */}
+        {/* Hero Section */}
         <section className="relative bg-nebula-grid-pattern overflow-hidden -mt-16 pt-32 md:pt-48 lg:pt-56 pb-20 md:pb-32 lg:pb-40">
           <div className="container mx-auto px-6 relative z-10">
             <div className="grid lg:grid-cols-2 gap-12 items-center">
               {/* Left Side: Text Content & CTAs */}
               <div className="text-center lg:text-left">
                 <h1 className="text-5xl md:text-6xl lg:text-7xl font-heading mb-8">
-                  <span className="block glow-text-primary">Revolutionize</span>
+                  <span className="block text-nebula-primary glow-text-primary">Revolutionize</span>
                   <span className="block text-nebula-foreground">Your Internet</span>
                   <span className="block text-nebula-foreground">Experience</span>
                 </h1>
                 <p className="text-lg md:text-xl text-nebula-muted-foreground mb-10 max-w-xl mx-auto lg:mx-0">
-                  Take control with our advanced IP authorization services. Experience blazing speed, ironclad security, and complete privacy with our next-generation network management.
+                  Take control with our advanced IP authorization services. Experience blazing speed, ironclad security, and complete privacy with our next-generation network.
                 </p>
                 <div className="flex flex-col sm:flex-row justify-center lg:justify-start items-center gap-4">
                   <Link href="#activate" className="btn-nebula-primary w-full sm:w-auto py-3.5 px-8 text-lg">
@@ -154,7 +148,7 @@ export default function Home() {
                       <LucideZap className="text-nebula-primary h-5 w-5 mr-3 shrink-0" />
                       <span className="font-medium">Connection Speed</span>
                     </div>
-                    <p className="text-green-400 font-semibold text-lg ml-8">Optimized</p>
+                    <p className="text-nebula-green-accent font-semibold text-lg ml-8">Optimized</p>
                   </div>
 
                   <div className="p-4 bg-black/20 rounded-lg">
@@ -162,7 +156,7 @@ export default function Home() {
                       <LucideShieldCheck className="text-nebula-secondary h-5 w-5 mr-3 shrink-0" />
                       <span className="font-medium">Security Status</span>
                     </div>
-                    <p className="text-green-400 font-semibold text-lg ml-8">Enhanced Protection</p>
+                    <p className="text-nebula-green-accent font-semibold text-lg ml-8">Enhanced Protection</p>
                   </div>
 
                   <div className="p-4 bg-black/20 rounded-lg">
@@ -170,7 +164,7 @@ export default function Home() {
                       <EyeOff className="text-nebula-accent h-5 w-5 mr-3 shrink-0" /> 
                       <span className="font-medium">Privacy Level</span>
                     </div>
-                    <p className="text-green-400 font-semibold text-lg ml-8">Maximized</p>
+                    <p className="text-nebula-green-accent font-semibold text-lg ml-8">Maximized</p>
                   </div>
                 </div>
                 <Link href="#activate" className="mt-8 block w-full text-center btn-nebula-primary py-3 text-base">
@@ -217,7 +211,7 @@ export default function Home() {
                                 <p className="text-sm text-red-400">No device profiles available.</p>
                             ) : (
                                 <Select value={selectedDeviceId} onValueChange={setSelectedDeviceId} disabled={isAuthorizing || loadingDevices}>
-                                    <SelectTrigger id="deviceSelect" className="input-nebula text-left h-auto py-3">
+                                    <SelectTrigger id="deviceSelect" className="nebula-select-trigger">
                                         <SelectValue placeholder="Select a profile..." />
                                     </SelectTrigger>
                                     <SelectContent> {/* RadixSelectContent applies theme styles from globals.css */}
@@ -286,7 +280,7 @@ export default function Home() {
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 items-stretch">
                     {features.map((feature, index) => (
-                        <div key={index} className="feature-card-nebula flex flex-col items-center text-center transition-all duration-300 hover:scale-105 hover:shadow-glow-primary h-full">
+                        <div key={index} className="feature-card-nebula"> {/* Uses class from globals.css */}
                            <div className={`p-3 rounded-full bg-nebula-primary/10 mb-5 border border-nebula-primary/30`}>
                              <feature.icon className={`h-8 w-8 ${index % 2 === 0 ? 'text-nebula-primary' : 'text-nebula-secondary'}`} />
                            </div>
@@ -313,76 +307,12 @@ export default function Home() {
                                 </div>
                                 <div className="w-full bg-nebula-bg h-3 rounded-full overflow-hidden border border-nebula-border/30">
                                     <div 
-                                        className={`h-full rounded-full ${item.metric === "Instant" || item.metric === "End-to-End" || item.metric === "Guaranteed" || item.metric === "99.999%" ? "bg-gradient-to-r from-nebula-primary to-nebula-accent" : "bg-nebula-muted-foreground"}`}
-                                        style={{ width: item.metric === "Instant" || item.metric === "End-to-End" || item.metric === "Guaranteed" || item.metric === "99.999%" ? '100%' : '70%' }}
+                                        className={`h-full rounded-full ${item.metric === "Instant" || item.metric === "End-to-End" || item.metric === "Guaranteed" || item.metric === "Multi-IP Capable" ? "bg-gradient-to-r from-nebula-primary to-nebula-accent" : "bg-nebula-muted-foreground"}`}
+                                        style={{ width: '100%' }} // All metrics are positive, so 100% width
                                     ></div>
                                 </div>
                             </div>
                         ))}
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        {/* Reliability & Uptime Section */}
-        <section className="py-20 md:py-24 bg-nebula-grid-pattern relative z-10">
-            <div className="container mx-auto px-6">
-                <div className="flex flex-col lg:flex-row items-center gap-12">
-                    <div className="lg:w-1/2">
-                        <h2 className="text-4xl md:text-5xl font-heading mb-6 glow-text-secondary">
-                           <span className="text-nebula-primary">99.999%</span> Uptime Guarantee
-                        </h2>
-                        <p className="text-nebula-muted-foreground text-lg mb-8">
-                            Our service relies on ControlD's robust infrastructure, ensuring your IP authorizations are consistently applied and available when you need them most.
-                        </p>
-                        <div className="space-y-6">
-                            <div className="flex items-start">
-                                <div className="flex-shrink-0 w-10 h-10 rounded-full bg-nebula-primary/10 flex items-center justify-center mr-4 border border-nebula-primary/30">
-                                    <Server className="h-5 w-5 text-nebula-primary" />
-                                </div>
-                                <div>
-                                    <h3 className="text-xl font-heading text-nebula-foreground">ControlD Infrastructure</h3>
-                                    <p className="text-nebula-muted-foreground text-sm">Leveraging multiple data centers for continuous availability of the underlying DNS service.</p>
-                                </div>
-                            </div>
-                            <div className="flex items-start">
-                                <div className="flex-shrink-0 w-10 h-10 rounded-full bg-nebula-secondary/10 flex items-center justify-center mr-4 border border-nebula-secondary/30">
-                                    <Shuffle className="h-5 w-5 text-nebula-secondary" />
-                                </div>
-                                <div>
-                                    <h3 className="text-xl font-heading text-nebula-foreground">Reliable API Interaction</h3>
-                                    <p className="text-nebula-muted-foreground text-sm">Seamless API communication ensures your IP changes are processed promptly.</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div className="lg:w-1/2 relative mt-10 lg:mt-0">
-                        <div className="bg-nebula-card-bg rounded-xl p-6 md:p-8 shadow-xl glow-border-effect-primary">
-                            <h3 className="text-xl font-heading mb-4 text-center text-nebula-primary">Global Profile Access Speed</h3>
-                            <p className="text-xs text-nebula-muted-foreground text-center mb-6">IP authorization changes are propagated rapidly via ControlD's global network.</p>
-                            <div className="h-48 md:h-64 bg-nebula-bg/50 rounded-lg p-4">
-                                {/* Mocked Bar Chart */}
-                                <div className="h-full flex items-end justify-around space-x-1 md:space-x-2">
-                                    {[70, 90, 80, 95, 75].map((h, i) => (
-                                        <div key={i} className="w-1/5 rounded-t-md bg-gradient-to-t from-nebula-primary/70 to-nebula-accent/70 animate-pulse-slow" style={{ height: `${h}%`, animationDelay: `${i * 0.1}s` }}></div>
-                                    ))}
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-3 gap-2 md:gap-4 text-center mt-6">
-                                <div>
-                                    <div className="text-xl md:text-2xl font-bold font-heading text-nebula-primary">Fast</div>
-                                    <div className="text-xs text-nebula-muted-foreground">North America</div>
-                                </div>
-                                <div>
-                                    <div className="text-xl md:text-2xl font-bold font-heading text-nebula-primary">Fast</div>
-                                    <div className="text-xs text-nebula-muted-foreground">Europe</div>
-                                </div>
-                                <div>
-                                    <div className="text-xl md:text-2xl font-bold font-heading text-nebula-primary">Fast</div>
-                                    <div className="text-xs text-nebula-muted-foreground">Asia</div>
-                                </div>
-                            </div>
-                        </div>
                     </div>
                 </div>
             </div>
@@ -402,4 +332,3 @@ export default function Home() {
     </div>
   );
 }
-
