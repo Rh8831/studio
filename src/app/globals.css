@@ -1,100 +1,79 @@
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 210 20% 98%; /* Light Cool Gray */
-    --foreground: 224 71% 4%; /* Very Dark Blue */
+    /* Nebula Dark Theme (Applied by default or if .dark class is not explicitly managed by ThemeProvider) */
+    --nebula-bg-hsl: 220 30% 5%; /* #0a0a1a */
+    --nebula-card-bg-hsl: 220 25% 10%; /* Slightly lighter for cards */
+    --nebula-primary-hsl: 190 100% 50%; /* #00f0ff - Bright Cyan/Blue */
+    --nebula-secondary-hsl: 290 100% 60%; /* #ff00f0 - Magenta/Pink */
+    --nebula-accent-hsl: 265 70% 55%;   /* #8a2be2 - Purple */
+    --nebula-foreground-hsl: 220 25% 90%; /* #e0e0ff - Light Lavender/Off-white */
+    --nebula-muted-foreground-hsl: 220 15% 60%; /* #a0a0cc - Softer Gray/Lavender */
+    --nebula-border-hsl: 190 100% 50%; /* Primary color for borders, opacity applied via hsla */
 
-    --card: 0 0% 100%; /* White */
-    --card-foreground: 224 71% 4%;
+    /* Default ShadCN vars map to Nebula Dark. ThemeProvider will toggle these if a light theme is defined */
+    --background: var(--nebula-bg-hsl);
+    --foreground: var(--nebula-foreground-hsl);
+    
+    --card: var(--nebula-card-bg-hsl);
+    --card-foreground: var(--nebula-foreground-hsl);
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 224 71% 4%;
+    --popover: var(--nebula-card-bg-hsl);
+    --popover-foreground: var(--nebula-foreground-hsl);
 
-    --primary: 217 91% 60%; /* Vibrant Blue */
-    --primary-foreground: 0 0% 100%; /* White */
+    --primary: var(--nebula-primary-hsl);
+    --primary-foreground: 220 30% 5%; /* Dark text on bright primary */
 
-    --secondary: 210 20% 92%; /* Lighter Cool Gray */
-    --secondary-foreground: 224 71% 20%; /* Dark Blue */
+    --secondary: var(--nebula-secondary-hsl);
+    --secondary-foreground: 220 30% 5%; /* Dark text on bright secondary */
 
-    --muted: 210 20% 92%;
-    --muted-foreground: 215 20.2% 55.1%; /* Softer Gray */
+    --muted: 220 25% 15%; /* Darker muted bg */
+    --muted-foreground: var(--nebula-muted-foreground-hsl);
 
-    --accent: 170 75% 40%; /* Teal */
-    --accent-foreground: 0 0% 100%; /* White */
+    --accent: var(--nebula-accent-hsl);
+    --accent-foreground: 220 25% 90%; /* Light text on accent */
 
-    --destructive: 0 84.2% 60.2%;
+    --destructive: 0 70% 50%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 214.3 31.8% 91.4%; /* Light Gray Border */
-    --input: 214.3 31.8% 91.4%;
-    --ring: 217 91% 65%; /* Slightly lighter vibrant blue for ring */
+    --border: hsla(var(--nebula-border-hsl), 0.2);
+    --input: hsla(var(--nebula-border-hsl), 0.2); /* Input border */
+    --ring: var(--nebula-primary-hsl); /* Focus ring */
 
-    --chart-1: 170 75% 40%; /* Teal */
-    --chart-2: 217 91% 60%; /* Vibrant Blue */
-    --chart-3: 210 20% 92%; /* Lighter Cool Gray */
-    --chart-4: 215 20.2% 55.1%; /* Softer Gray */
-    --chart-5: 224 71% 20%; /* Dark Blue */
+    --chart-1: var(--nebula-primary-hsl);
+    --chart-2: var(--nebula-secondary-hsl);
+    --chart-3: var(--nebula-accent-hsl);
+    --chart-4: 220 15% 50%;
+    --chart-5: 220 15% 40%;
 
     --radius: 0.5rem;
-
-    /* Sidebar specific variables - can remain or be updated if sidebar is used */
-    --sidebar-background: 220 15% 96%;
-    --sidebar-foreground: 224 71% 4%;
-    --sidebar-primary: 170 75% 40%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 170 75% 45%;
-    --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 214.3 31.8% 88%;
-    --sidebar-ring: 170 75% 50%;
   }
 
   .dark {
-    --background: 220 20% 7%; /* Very Dark Desaturated Blue */
-    --foreground: 210 20% 90%; /* Light Gray */
-
-    --card: 220 20% 10%; /* Darker Card */
-    --card-foreground: 210 20% 90%;
-
-    --popover: 220 20% 10%;
-    --popover-foreground: 210 20% 90%;
-
-    --primary: 210 100% 65%; /* Brighter Blue */
-    --primary-foreground: 224 71% 4%; /* Very Dark Blue for text on primary */
-    
-    --secondary: 220 20% 15%; /* Dark Gray */
-    --secondary-foreground: 210 20% 80%; /* Lighter Gray */
-
-    --muted: 220 20% 15%;
-    --muted-foreground: 215 20.2% 65.1%; /* Muted Gray */
-
-    --accent: 170 80% 50%; /* Brighter Teal */
-    --accent-foreground: 0 0% 0%; /* Black for text on accent */
-    
-    --destructive: 0 62.8% 30.6%;
+    /* Explicit Dark Theme (same as root for now, but allows future divergence or if ThemeProvider manages it) */
+    --background: var(--nebula-bg-hsl);
+    --foreground: var(--nebula-foreground-hsl);
+    --card: var(--nebula-card-bg-hsl);
+    --card-foreground: var(--nebula-foreground-hsl);
+    --popover: var(--nebula-card-bg-hsl);
+    --popover-foreground: var(--nebula-foreground-hsl);
+    --primary: var(--nebula-primary-hsl);
+    --primary-foreground: 220 30% 5%;
+    --secondary: var(--nebula-secondary-hsl);
+    --secondary-foreground: 220 30% 5%;
+    --muted: 220 25% 15%;
+    --muted-foreground: var(--nebula-muted-foreground-hsl);
+    --accent: var(--nebula-accent-hsl);
+    --accent-foreground: 220 25% 90%;
+    --destructive: 0 70% 50%;
     --destructive-foreground: 0 0% 98%;
-
-    --border: 220 20% 20%; /* Darker Border */
-    --input: 220 20% 20%;
-    --ring: 210 100% 70%; /* Lighter blue for ring */
-    
-    --chart-1: 170 80% 50%; /* Brighter Teal */
-    --chart-2: 210 100% 65%; /* Brighter Blue */
-    --chart-3: 220 20% 15%; /* Dark Gray */
-    --chart-4: 215 20.2% 65.1%; /* Muted Gray */
-    --chart-5: 210 20% 80%; /* Lighter Gray */
-
-    /* Sidebar specific variables - dark theme */
-    --sidebar-background: 220 20% 5%;
-    --sidebar-foreground: 210 20% 90%;
-    --sidebar-primary: 170 80% 50%;
-    --sidebar-primary-foreground: 0 0% 0%;
-    --sidebar-accent: 170 80% 55%;
-    --sidebar-accent-foreground: 0 0% 0%;
-    --sidebar-border: 220 20% 15%;
-    --sidebar-ring: 170 80% 60%;
+    --border: hsla(var(--nebula-border-hsl), 0.2);
+    --input: hsla(var(--nebula-border-hsl), 0.2);
+    --ring: var(--nebula-primary-hsl);
   }
 }
 
@@ -104,5 +83,172 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-family: theme('fontFamily.sans'); /* From tailwind.config.js */
+    overflow-x: hidden;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-heading; /* From tailwind.config.js */
   }
 }
+
+@layer utilities {
+  .glow-text {
+    text-shadow: 0 0 8px hsla(var(--primary), 0.7), 0 0 12px hsla(var(--primary), 0.5);
+  }
+  .glow-text-secondary {
+    text-shadow: 0 0 8px hsla(var(--secondary), 0.7), 0 0 12px hsla(var(--secondary), 0.5);
+  }
+
+  .glow-border-effect-primary {
+    box-shadow: 0 0 15px hsla(var(--primary), 0.5), 0 0 5px hsla(var(--primary), 0.3) inset;
+    border-color: hsla(var(--primary), 0.4) !important; /* !important if overriding other border styles */
+  }
+   .glow-border-effect-secondary {
+    box-shadow: 0 0 15px hsla(var(--secondary), 0.5), 0 0 5px hsla(var(--secondary), 0.3) inset;
+    border-color: hsla(var(--secondary), 0.4) !important;
+  }
+
+  .bg-nebula-grid-pattern {
+    background-image: 
+      radial-gradient(circle at 25% 25%, hsla(var(--accent), 0.07) 0%, transparent 40%),
+      radial-gradient(circle at 75% 75%, hsla(var(--primary), 0.07) 0%, transparent 40%),
+      linear-gradient(to right, hsl(var(--background)), hsl(var(--background)));
+  }
+
+  /* Orbs from NexusDNS style */
+  .orb {
+    @apply absolute rounded-full -z-10;
+    filter: blur(80px); 
+    opacity: 0.2; 
+  }
+  .orb-1 {
+    width: 300px;
+    height: 300px;
+    background: hsl(var(--primary));
+    top: 20%;
+    left: 10%;
+    animation: float 8s ease-in-out infinite; /* Ensure 'float' animation is in tailwind.config.js */
+  }
+  .orb-2 {
+    width: 400px;
+    height: 400px;
+    background: hsl(var(--secondary));
+    bottom: 10%;
+    right: 10%;
+    animation: float 10s ease-in-out infinite reverse; /* Ensure 'float' animation is in tailwind.config.js */
+  }
+
+  @media (max-width: 768px) {
+    .orb {
+      @apply hidden;
+    }
+  }
+
+  /* Custom Button Styles based on NexusDNS HTML (adapted for theme variables) */
+  .btn-nexus-primary {
+    @apply px-8 py-3 rounded-full font-bold text-lg transition-all duration-300 ease-in-out;
+    background: linear-gradient(45deg, hsl(var(--primary)), hsl(var(--accent)));
+    color: hsl(var(--background)); /* Assuming dark text for contrast on bright button */
+  }
+  .btn-nexus-primary:hover {
+    @apply shadow-glow-primary scale-105; /* Ensure shadow-glow-primary is in tailwind.config.js */
+    transform: translateY(-2px);
+  }
+
+  .btn-nexus-secondary {
+    @apply px-6 py-3 rounded-full font-medium transition-all duration-300 ease-in-out; /* Adjusted padding for consistency */
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid hsla(var(--secondary), 0.3);
+    color: hsl(var(--foreground));
+  }
+  .btn-nexus-secondary:hover {
+    border-color: hsl(var(--secondary));
+    @apply shadow-glow-secondary scale-105; /* Ensure shadow-glow-secondary is in tailwind.config.js */
+  }
+
+  /* Custom Input Style adapted from NexusDNS */
+  .nexus-input {
+    @apply w-full px-4 py-3 rounded-lg text-foreground focus:outline-none; /* text-foreground for visibility on dark bg */
+    background: rgba(255, 255, 255, 0.05); 
+    border: 1px solid hsla(var(--primary), 0.3);
+  }
+  .nexus-input::placeholder {
+    color: hsla(var(--muted-foreground), 0.7);
+  }
+  .nexus-input:focus {
+    border-color: hsl(var(--primary));
+    box-shadow: 0 0 10px hsla(var(--primary), 0.5);
+  }
+
+  /* Specific ShadCN Component Overrides for Nebula Theme */
+  /* Card style based on Nexus 'feature-card' concept */
+  .feature-card-nebula {
+    @apply bg-card bg-opacity-50 p-8 rounded-xl border border-border transition duration-300 relative overflow-hidden z-10 flex flex-col items-center text-center h-full;
+    /* border-color: hsla(var(--border), 0.5); /* Example: slightly more pronounced border */
+  }
+  .feature-card-nebula:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 10px 25px hsla(var(--primary), 0.3); /* primary glow */
+  }
+
+  /* Alert styling specific for this theme */
+  .alert-nebula-destructive {
+    @apply bg-red-900/30 border-red-500/70 text-red-300 p-4 rounded-md;
+  }
+  .alert-nebula-destructive .alert-title-nebula { @apply text-lg text-red-200 font-semibold; }
+  .alert-nebula-destructive .alert-description-nebula { @apply text-base; }
+  .alert-nebula-destructive i { @apply text-red-400; }
+
+
+  .alert-nebula-success {
+    @apply bg-green-900/30 border-green-500/70 text-green-300 p-4 rounded-md;
+  }
+  .alert-nebula-success .alert-title-nebula { @apply text-lg text-green-200 font-semibold; }
+  .alert-nebula-success .alert-description-nebula { @apply text-base; }
+  .alert-nebula-success i { @apply text-green-400; }
+  
+  .alert-nebula-warning {
+     @apply bg-yellow-900/30 border-yellow-500/70 text-yellow-300 p-4 rounded-md;
+  }
+  .alert-nebula-warning .alert-title-nebula { @apply text-lg text-yellow-200 font-semibold; }
+  .alert-nebula-warning .alert-description-nebula { @apply text-base; }
+  .alert-nebula-warning i { @apply text-yellow-400; }
+
+
+  /* ShadCN Select component custom styling for Nexus theme */
+  /* Trigger styling (using .nexus-input as a base) */
+  .nexus-select-trigger {
+    @apply nexus-input flex items-center justify-between text-left h-auto py-3;
+  }
+
+  /* Content (Dropdown) styling for Nexus theme */
+  [data-radix-popper-content-wrapper] {
+    .radix-select-content { 
+      background-color: hsl(var(--background)) !important; /* Use main dark background */
+      border: 1px solid hsl(var(--primary)) !important; /* Primary border for dropdown */
+      color: hsl(var(--foreground)) !important;
+      @apply rounded-lg shadow-xl z-50; /* Ensure it's above other content */
+    }
+    .radix-select-item { /* General item style */
+      @apply text-base hover:bg-primary/20 focus:bg-primary/30 rounded-md transition-colors duration-150;
+      color: hsl(var(--foreground)) !important;
+    }
+    .radix-select-item[data-highlighted] {
+      background-color: hsla(var(--primary), 0.2) !important;
+      color: hsl(var(--primary)) !important;
+    }
+    .radix-select-item[data-state="checked"] {
+      color: hsl(var(--primary)) !important;
+      font-weight: 600;
+    }
+    .radix-select-separator {
+       background-color: hsla(var(--border), 0.5) !important;
+    }
+  }
+}
+
+/* REMOVED REDUNDANT GOOGLE FONT @IMPORT RULES AS THEY ARE HANDLED BY NEXT/FONT IN LAYOUT.TSX
+   AND WERE CAUSING CSS PARSE ERRORS DUE TO INCORRECT PLACEMENT.
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+*/

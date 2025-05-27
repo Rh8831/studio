@@ -2,18 +2,17 @@
 'use client';
 
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { CheckCircle, ShieldCheck, Zap, Globe, KeyRound, Wifi, XCircle, Loader2, Info, ListChecks, ArrowRight } from 'lucide-react';
-import Image from 'next/image';
 import { useEffect, useState, useTransition } from 'react';
+import { KeyRound, Wifi, XCircle, Loader2, Info, ArrowRight, ShieldCheck, Zap, Globe, ListChecks, Rocket, LockKeyhole, EyeOff, SlidersHorizontal, Server, Shuffle } from 'lucide-react';
+
+import { Button as ShadButton } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'; // Will be styled by globals.css
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Input } from '@/components/ui/input';
+import { Input as ShadInput } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from '@/hooks/use-toast';
 import { authorizeIpWithCodeAction, getDeviceConfigsAction, type DeviceConfig } from '@/app/actions';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 const IP_REGEX = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
 
@@ -31,8 +30,10 @@ export default function Home() {
     const [authorizationError, setAuthorizationError] = useState<string | null>(null);
     const [authorizationMessage, setAuthorizationMessage] = useState<string | null>(null);
     const { toast } = useToast();
+    const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
 
     useEffect(() => {
+        setCurrentYear(new Date().getFullYear());
         const fetchInitialData = async () => {
             setIpLoading(true);
             setLoadingDevices(true);
@@ -43,7 +44,7 @@ export default function Home() {
                 setDetectedIp(ipData.ip);
             } catch (error) {
                 console.error("Failed to fetch IP:", error);
-                toast({ title: 'IP Detection Error', description: 'Your IP was not detected. Please enter it manually.', variant: 'warning' });
+                toast({ title: 'IP Detection Error', description: 'Your IP was not detected. Please enter it manually.', variant: 'destructive' });
             } finally {
                 setIpLoading(false);
             }
@@ -83,12 +84,14 @@ export default function Home() {
                 if (result.dnsServers && result.dnsServers.length > 0) {
                     setDnsServers(result.dnsServers);
                 } else {
-                     const selectedDevice = deviceConfigs.find(d => d.deviceId === selectedDeviceId);
-                     const deviceName = selectedDevice ? selectedDevice.name : 'selected device';
-                     setDnsServers(null); 
-                     toast({ title: 'Success', description: `${result.message || `IP ${ipToAuthorize} authorized for ${deviceName}`}. DNS server info for this profile might be incomplete.`, variant: 'default' });
+                    const selectedDevice = deviceConfigs.find(d => d.deviceId === selectedDeviceId);
+                    const deviceName = selectedDevice ? selectedDevice.name : 'selected device';
+                    setDnsServers(null); 
+                    toast({ title: 'Success!', description: `${result.message || `IP ${ipToAuthorize} authorized for ${deviceName}`}. DNS server info for this profile might be incomplete or not set.`, variant: 'default' });
                 }
-                toast({ title: 'Success!', description: result.message || `IP address ${ipToAuthorize} authorized successfully.` });
+                if (result.message) { // Only show toast if there's a message from backend
+                   toast({ title: 'Success!', description: result.message });
+                }
             } else {
                 setAuthorizationError(result.message || 'Error authorizing IP.');
                 toast({ title: 'Authorization Failed', description: result.message || `Error authorizing IP ${ipToAuthorize}.`, variant: 'destructive' });
@@ -99,171 +102,283 @@ export default function Home() {
     const ipForButton = manualIp.trim() || detectedIp;
     const isLoading = ipLoading || loadingDevices;
 
+    const features = [
+        { title: "Unmatched Performance", description: "Fast IP authorization, global profile access for optimized routing.", icon: Rocket, metric: "Instant", metricColor: "text-nebula-primary" },
+        { title: "Military-Grade Security", description: "Secure server-side API key management for your peace of mind.", icon: LockKeyhole, metric: "End-to-End", metricColor: "text-nebula-secondary" },
+        { title: "True Privacy", description: "Your IP data handled with discretion. We facilitate your privacy through ControlD.", icon: EyeOff, metric: "Guaranteed", metricColor: "text-nebula-accent" },
+        { title: "Flexible Control", description: "Multi-IP per code, choice of device profiles. Uptime: 99.999%", icon: SlidersHorizontal, metricColor: "text-green-400", metricLabel: "Uptime" },
+    ];
+
   return (
-    <div className="flex flex-col min-h-screen bg-background text-foreground">
-      {/* Hero Section */}
-      <section className="relative w-full min-h-[70vh] md:min-h-[80vh] flex items-center justify-center text-center -mt-16 pt-28 pb-12 md:pt-40 md:pb-24 lg:pt-48 lg:pb-32 xl:pt-64 xl:pb-48 overflow-hidden">
-        <div className="absolute inset-0 z-0 hidden dark:block">
-          <Image
-            src="https://i.postimg.cc/t4cz6R45/11-1-3-11zon.jpg"
-            alt="Abstract Network"
-            layout="fill"
-            objectFit="cover"
-            className="opacity-70"
-            priority
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent z-10"></div>
-        </div>
-        <div className="absolute inset-0 z-0 dark:hidden bg-gradient-to-br from-slate-100 to-sky-100"></div>
+    <div className="font-sans bg-nebula-bg text-nebula-foreground min-h-screen overflow-x-hidden">
+        <div className="orb orb-1 animate-float"></div>
+        <div className="orb orb-2 animate-float" style={{animationDirection: 'reverse', animationDuration: '10s'}}></div>
 
+        {/* Hero Section */}
+        <section className="bg-nebula-grid-pattern relative overflow-hidden py-20 md:py-32 lg:py-40 -mt-16 pt-32 md:pt-48 lg:pt-56"> {/* Adjusted padding for nav */}
+            <div className="container mx-auto px-6 relative z-10">
+                <div className="max-w-4xl mx-auto text-center">
+                    <h1 className="text-5xl md:text-6xl lg:text-7xl font-heading mb-6 glow-text-primary">
+                        Revolutionize Your <span className="text-nebula-secondary glow-text-secondary">Internet Experience</span>
+                    </h1>
+                    <p className="text-lg md:text-xl text-nebula-muted-foreground mb-10 max-w-3xl mx-auto">
+                        Take control with advanced IP authorization. Experience blazing speed, ironclad security, and complete privacy with our next-generation network management service.
+                    </p>
+                    
+                    <div className="flex flex-col sm:flex-row justify-center items-center gap-4 mb-12">
+                        <Link href="#activate" className="btn-nebula-primary w-full sm:w-auto">
+                            Activate Your Code <KeyRound className="inline ml-2 h-5 w-5" />
+                        </Link>
+                        <Link href="#features" className="btn-nebula-outline w-full sm:w-auto">
+                            Explore Features <ArrowRight className="inline ml-2 h-5 w-5" />
+                        </Link>
+                    </div>
 
-        <div className="container relative z-20 mx-auto px-4 md:px-6">
-          <div className="max-w-3xl mx-auto space-y-6">
-            <h1 className="text-5xl font-extrabold tracking-tight sm:text-6xl md:text-7xl lg:text-8xl text-foreground">
-              Secure, Control, <span className="text-primary">Accelerate.</span>
-            </h1>
-            <p className="max-w-xl mx-auto text-lg text-muted-foreground md:text-xl lg:text-2xl">
-              Unlock a new era of internet with ControlD. Advanced DNS filtering, robust privacy, and seamless device management.
-            </p>
-            <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
-               <Button asChild size="lg" className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg hover:shadow-xl transition-shadow duration-300 transform hover:scale-105 px-8 py-4 text-lg w-full sm:w-auto">
-                   <a href="#activate">
-                       Activate Your Code
-                       <KeyRound className="ml-2 h-5 w-5" />
-                   </a>
-               </Button>
-               <Button asChild variant="outline" size="lg" className="border-primary text-primary hover:bg-primary/10 hover:text-primary shadow-md hover:shadow-lg transition-shadow duration-300 transform hover:scale-105 px-8 py-4 text-lg w-full sm:w-auto">
-                <a href="#features">
-                  Explore Features
-                  <ArrowRight className="ml-2 h-5 w-5" />
-                </a>
-              </Button>
+                    {/* "DNS Control Panel" Visual Module */}
+                    <div className="mt-12 max-w-2xl mx-auto p-6 bg-nebula-card-bg border border-nebula-border rounded-xl shadow-xl glow-border-effect-primary transition-all hover:shadow-glow-primary">
+                        <h3 className="text-2xl font-heading mb-6 text-center text-nebula-primary">Your ControlD Dashboard Snapshot</h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
+                            <div className="p-3 rounded-lg bg-black/20">
+                                <Zap className="mx-auto mb-1 h-8 w-8 text-nebula-primary animate-pulse-slow" />
+                                <p className="font-semibold text-nebula-foreground">Connection Speed</p>
+                                <p className="text-sm text-nebula-primary font-bold">Optimized</p>
+                            </div>
+                            <div className="p-3 rounded-lg bg-black/20">
+                                <ShieldCheck className="mx-auto mb-1 h-8 w-8 text-nebula-secondary animate-pulse-slow" />
+                                <p className="font-semibold text-nebula-foreground">Security Status</p>
+                                <p className="text-sm text-nebula-secondary font-bold">Enhanced</p>
+                            </div>
+                            <div className="p-3 rounded-lg bg-black/20">
+                                <EyeOff className="mx-auto mb-1 h-8 w-8 text-nebula-accent animate-pulse-slow" />
+                                <p className="font-semibold text-nebula-foreground">Privacy Level</p>
+                                <p className="text-sm text-nebula-accent font-bold">Max Protected</p>
+                            </div>
+                        </div>
+                         <Link href="#activate" className="block mt-6 text-center btn-nebula-primary py-2 px-4 text-sm w-full max-w-xs mx-auto">
+                            Activate Protection Now
+                        </Link>
+                    </div>
+                </div>
             </div>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Activation Section */}
-      <section id="activate" className="w-full py-16 md:py-24 lg:py-32 bg-secondary/30 border-t border-border">
-        <div className="container mx-auto px-4 md:px-6 max-w-2xl">
-          <div className="flex flex-col items-center justify-center space-y-4 text-center mb-12">
-              <KeyRound className="h-12 w-12 text-primary" />
-              <h2 className="text-3xl font-bold tracking-tight sm:text-4xl text-foreground">Activate Your Service</h2>
-              <p className="max-w-lg text-muted-foreground md:text-xl/relaxed">
-                  Enter your access code and the IP address you wish to authorize. Your current IP is {isLoading ? 'detecting...' : (detectedIp ? ` detected as ${detectedIp}` : 'not detected')}.
-              </p>
-          </div>
+        {/* Activation Section */}
+        <section id="activate" className="py-16 md:py-24 relative z-10">
+            <div className="container mx-auto px-4 md:px-6 max-w-2xl">
+                <div className="flex flex-col items-center justify-center space-y-4 text-center mb-12">
+                    <KeyRound className="h-12 w-12 text-nebula-primary glow-text-primary" />
+                    <h2 className="text-3xl md:text-4xl font-heading tracking-tight text-white glow-text-primary">Activate Your Service</h2>
+                    <p className="max-w-lg text-nebula-muted-foreground md:text-xl">
+                        Enter your access code and the IP address. Your current IP is {isLoading ? 'detecting...' : (detectedIp ? <span className="text-nebula-primary font-mono">{` ${detectedIp}`}</span> : <span className="text-nebula-secondary">'not detected'</span>)}.
+                    </p>
+                </div>
 
-          <Card className="w-full shadow-xl border-border bg-card rounded-xl">
-              <CardHeader>
-                  <CardTitle className="text-xl font-semibold">Service Activation</CardTitle>
-                  <CardDescription>Use your code to authorize an IP on a selected profile.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                   <div className="space-y-8">
-                      <div className="space-y-2">
-                          <Label htmlFor="accessCode" className="font-medium text-base">Access Code</Label>
-                           <Input id="accessCode" type="text" placeholder="Enter your access code (e.g., CD-XXXXXXXX)" value={accessCode} onChange={(e) => setAccessCode(e.target.value)} className="text-foreground placeholder:text-muted-foreground focus:ring-primary focus:border-primary text-base p-3" disabled={isAuthorizing} />
-                      </div>
-                       <div className="space-y-2">
-                           <Label htmlFor="manualIp" className="font-medium text-base">IP to Authorize (Optional)</Label>
-                           <Input id="manualIp" type="text" placeholder={detectedIp ? `Current public IP: ${detectedIp}` : 'Enter IP address'} value={manualIp} onChange={(e) => setManualIp(e.target.value)} className="text-foreground placeholder:text-muted-foreground font-mono focus:ring-primary focus:border-primary text-base p-3" disabled={isAuthorizing}/>
-                           <p className="text-sm text-muted-foreground">Leave empty to use the detected IP ({isLoading ? '...' : detectedIp || 'None'}).</p>
-                       </div>
-                       <div className="space-y-2">
-                          <Label htmlFor="deviceSelect" className="font-medium text-base">Select Profile (ISP/Region)</Label>
-                          {loadingDevices ? (
-                              <div className="flex items-center space-x-2 text-muted-foreground">
-                                  <Loader2 className="h-4 w-4 animate-spin mr-2" /> <span>Loading profiles...</span>
-                              </div>
-                          ) : deviceConfigs.length === 0 ? (
-                              <p className="text-sm text-destructive">No device profiles configured. Please contact an administrator.</p>
-                          ) : (
-                              <Select value={selectedDeviceId} onValueChange={setSelectedDeviceId} disabled={isAuthorizing || loadingDevices} dir="ltr">
-                                  <SelectTrigger id="deviceSelect" className="w-full focus:ring-primary focus:border-primary text-base p-3 h-auto">
-                                      <SelectValue placeholder="Select a profile..." />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                      {deviceConfigs.map((device) => (
-                                          <SelectItem key={device.deviceId} value={device.deviceId} className="text-base">
-                                              {device.name}
-                                          </SelectItem>
-                                      ))}
-                                  </SelectContent>
-                              </Select>
-                          )}
-                       </div>
-                       <Button onClick={handleAuthorizeWithCode} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground text-lg py-6 shadow-md hover:shadow-lg transition-shadow transform hover:scale-105" disabled={isAuthorizing || isLoading || !ipForButton || deviceConfigs.length === 0 || !selectedDeviceId}>
-                           {isAuthorizing ? ( <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Authorizing...</> )
-                            : isLoading && !manualIp.trim() ? ( <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Detecting IP...</> )
-                            : !ipForButton ? ( <><XCircle className="mr-2 h-4 w-4" /> Enter or Detect IP</> )
-                            : deviceConfigs.length === 0 ? ( <><XCircle className="mr-2 h-4 w-4" /> No Profile Available</>)
-                            : !selectedDeviceId ? ( <><XCircle className="mr-2 h-4 w-4" /> Select Profile</>)
-                            : ( <><Wifi className="mr-2 h-4 w-4" /> Authorize IP {ipForButton}</> )}
-                       </Button>
-                   </div>
+                <div className="bg-nebula-card-bg p-6 md:p-8 rounded-xl border border-nebula-border shadow-xl glow-border-effect-secondary w-full">
+                    <h3 className="text-xl font-heading mb-1 text-center text-nebula-primary">Service Activation</h3>
+                    <p className="text-nebula-muted-foreground text-center mb-6 text-sm">Use your code to authorize an IP on a selected profile.</p>
+                    
+                    <div className="space-y-6">
+                        <div>
+                            <Label htmlFor="accessCode" className="block font-medium text-sm text-nebula-foreground mb-1">Access Code</Label>
+                            <ShadInput id="accessCode" type="text" placeholder="Enter your access code (e.g., CD-XXXXXXXX)" value={accessCode} onChange={(e) => setAccessCode(e.target.value)} className="input-nebula" disabled={isAuthorizing} />
+                        </div>
+                        <div>
+                            <Label htmlFor="manualIp" className="block font-medium text-sm text-nebula-foreground mb-1">IP to Authorize (Optional)</Label>
+                            <ShadInput id="manualIp" type="text" placeholder={detectedIp ? `Current: ${detectedIp}` : 'Enter IP address'} value={manualIp} onChange={(e) => setManualIp(e.target.value)} className="input-nebula font-mono" disabled={isAuthorizing}/>
+                            <p className="text-xs text-nebula-muted-foreground mt-1">Leave empty for detected IP ({isLoading ? '...' : detectedIp || 'None'}).</p>
+                        </div>
+                        <div>
+                            <Label htmlFor="deviceSelect" className="block font-medium text-sm text-nebula-foreground mb-1">Select Profile (ISP/Region)</Label>
+                            {loadingDevices ? (
+                                <div className="flex items-center space-x-2 text-nebula-muted-foreground">
+                                    <Loader2 className="h-4 w-4 animate-spin mr-2 text-nebula-primary" /> <span>Loading profiles...</span>
+                                </div>
+                            ) : deviceConfigs.length === 0 ? (
+                                <p className="text-sm text-red-400">No device profiles available.</p>
+                            ) : (
+                                <Select value={selectedDeviceId} onValueChange={setSelectedDeviceId} disabled={isAuthorizing || loadingDevices}>
+                                    <SelectTrigger id="deviceSelect" className="input-nebula text-left h-auto py-3">
+                                        <SelectValue placeholder="Select a profile..." />
+                                    </SelectTrigger>
+                                    <SelectContent> {/* RadixSelectContent applies theme styles from globals.css */}
+                                        {deviceConfigs.map((device) => (
+                                            <SelectItem key={device.deviceId} value={device.deviceId} className="text-sm">
+                                                {device.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        </div>
+                        <button onClick={handleAuthorizeWithCode} className="w-full btn-nebula-primary py-3 text-base" disabled={isAuthorizing || isLoading || !ipForButton || deviceConfigs.length === 0 || !selectedDeviceId}>
+                            {isAuthorizing ? ( <><Loader2 className="inline mr-2 h-4 w-4 animate-spin" /> Authorizing...</> )
+                            : isLoading && !manualIp.trim() ? ( <><Loader2 className="inline mr-2 h-4 w-4 animate-spin" /> Detecting IP...</> )
+                            : !ipForButton ? ( <><XCircle className="inline mr-2 h-4 w-4" /> IP Needed</> )
+                            : deviceConfigs.length === 0 ? ( <><XCircle className="inline mr-2 h-4 w-4" /> No Profiles</>)
+                            : !selectedDeviceId ? ( <><XCircle className="inline mr-2 h-4 w-4" /> Select Profile</>)
+                            : ( <><Wifi className="inline mr-2 h-4 w-4" /> Authorize IP {ipForButton}</> )}
+                        </button>
+                    </div>
 
-                  {authorizationError && ( <Alert variant="destructive" className="mt-6 p-4"><XCircle className="h-5 w-5 mr-2" /><AlertTitle className="text-lg">Authorization Failed</AlertTitle><AlertDescription className="text-base">{authorizationError}</AlertDescription></Alert> )}
-                  
-                  {authorizationMessage && !authorizationError && (
-                      <Alert variant="default" className="mt-6 border-green-500 bg-green-50 dark:bg-green-900/20 dark:border-green-700 text-foreground p-4">
-                          <CheckCircle className="h-5 w-5 mr-2 text-green-600 dark:text-green-400" />
-                          <AlertTitle className="text-green-700 dark:text-green-300 font-semibold text-lg">Authorization Processed</AlertTitle>
-                          <AlertDescription className="mt-2 space-y-1 text-base">
-                              <p>{authorizationMessage}</p>
-                              {dnsServers && dnsServers.length > 0 && (
-                                  <>
-                                  <p className="font-medium mt-2">Use the following DNS servers for the selected device:</p>
-                                  <ul className="list-disc list-inside pl-2 font-mono text-base">{dnsServers.map((server) => (<li key={server}>{server}</li>))}</ul>
-                                  </>
-                              )}
-                          </AlertDescription>
-                      </Alert>
-                  )}
+                    {authorizationError && ( 
+                        <Alert variant="destructive" className="mt-6 p-4 alert-nebula-destructive">
+                             <XCircle className="h-5 w-5 mr-2" />
+                            <AlertTitle className="alert-title-nebula text-lg">Authorization Failed</AlertTitle>
+                            <AlertDescription className="text-base">{authorizationError}</AlertDescription>
+                        </Alert> 
+                    )}
+                    {authorizationMessage && !authorizationError && (
+                        <Alert variant="default" className="mt-6 p-4 alert-nebula-success">
+                            <LucideCheckCircle className="h-5 w-5 mr-2" />
+                            <AlertTitle className="alert-title-nebula font-semibold text-lg">Authorization Processed</AlertTitle>
+                            <AlertDescription className="mt-2 space-y-1 text-base">
+                                <p>{authorizationMessage}</p>
+                                {dnsServers && dnsServers.length > 0 && (
+                                    <>
+                                    <p className="font-medium mt-2">Use these DNS servers:</p>
+                                    <ul className="list-disc list-inside pl-2 font-mono text-sm">{dnsServers.map((server) => (<li key={server}>{server}</li>))}</ul>
+                                    </>
+                                )}
+                            </AlertDescription>
+                        </Alert>
+                    )}
+                    {!detectedIp && !isLoading && !manualIp.trim() && ( 
+                        <Alert variant="warning" className="mt-6 p-4 alert-nebula-warning">
+                            <Info className="h-5 w-5 mr-2" />
+                            <AlertTitle className="alert-title-nebula text-lg">IP Detection Note</AlertTitle>
+                            <AlertDescription className="text-base">Your IP was not detected. Please enter it manually.</AlertDescription>
+                        </Alert> 
+                    )}
+                </div>
+                <p className="mt-8 text-center text-sm text-nebula-muted-foreground">Need an access code? Codes are provided by administrators or resellers.</p>
+            </div>
+        </section>
 
-                  {!detectedIp && !isLoading && !manualIp.trim() && ( <Alert variant="warning" className="mt-6 p-4"><Info className="h-5 w-5 mr-2" /><AlertTitle className="text-lg">IP Detection Note</AlertTitle><AlertDescription className="text-base">Your IP was not detected. Please enter the desired IP manually.</AlertDescription></Alert> )}
-              </CardContent>
-          </Card>
-          <p className="mt-8 text-center text-sm text-muted-foreground">Need an access code? Codes are provided by authorized administrators or resellers.</p>
-        </div>
-      </section>
+        {/* "Why Choose Us?" / Features Section */}
+        <section id="features" className="py-20 md:py-24 relative z-10">
+            <div className="container mx-auto px-6">
+                <div className="text-center mb-16">
+                    <h2 className="text-4xl md:text-5xl font-heading mb-4 glow-text-primary">Why Choose <span className="text-nebula-secondary">ControlD Manager?</span></h2>
+                    <p className="text-nebula-muted-foreground max-w-2xl mx-auto text-lg">
+                        Combining cutting-edge technology with user-friendly features for unparalleled IP authorization control.
+                    </p>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+                    {features.map((feature, index) => (
+                        <div key={index} className="card-nebula flex flex-col items-center text-center transition-all duration-300 hover:scale-105 hover:shadow-glow-primary">
+                           <div className={`p-3 rounded-full bg-nebula-primary/10 mb-5 border border-nebula-primary/30`}>
+                             <feature.icon className={`h-8 w-8 ${index % 2 === 0 ? 'text-nebula-primary' : 'text-nebula-secondary'}`} />
+                           </div>
+                            <h3 className="text-xl font-heading mb-2 text-nebula-foreground">{feature.title}</h3>
+                            <p className="text-nebula-muted-foreground text-sm mb-3 flex-grow">{feature.description}</p>
+                            {feature.metric && (
+                                <p className={`text-sm font-semibold ${feature.metricColor}`}>
+                                    {feature.metricLabel || feature.title.split(' ')[0]}: {feature.metric}
+                                </p>
+                            )}
+                        </div>
+                    ))}
+                </div>
 
-      {/* Features Section */}
-      <section id="features" className="w-full py-16 md:py-24 lg:py-32 bg-background border-t border-border">
-        <div className="container mx-auto px-4 md:px-6 text-center">
-          <div className="flex flex-col items-center justify-center space-y-4 mb-16">
-            <div className="inline-block rounded-lg bg-accent/10 px-4 py-2 text-sm font-medium text-accent border border-accent/20">Key Advantages</div>
-            <h2 className="text-3xl font-bold tracking-tight sm:text-5xl text-foreground">Why ControlD is Your Best Choice</h2>
-            <p className="max-w-2xl text-muted-foreground md:text-xl/relaxed lg:text-xl">Experience a faster, safer, and more private internet with our powerful suite of tools.</p>
-          </div>
-          <div className="mx-auto grid max-w-5xl items-stretch gap-8 sm:grid-cols-2 lg:grid-cols-3">
-             {[
-               { icon: ShieldCheck, title: "Enhanced Privacy", description: "Block trackers, ads, and malicious domains. Keep your browsing habits private with secure DNS." },
-               { icon: Zap, title: "Faster Browsing", description: "Optimized DNS resolution means quicker website loading times and a smoother online experience." },
-               { icon: Globe, title: "Global Proxy Network", description: "Bypass geo-restrictions and access content from anywhere in the world with our reliable proxy service." },
-               { icon: ListChecks, title: "Multi-IP Flexibility", description: "Authorize multiple IP addresses per access code, each potentially on different device profiles. Manage connections seamlessly." },
-               { icon: CheckCircle, title: "Customizable Filters", description: "Tailor your filtering rules to block specific content categories, services, or create custom rules via the ControlD dashboard." },
-               { icon: () => <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 mx-auto text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>, title: "Reliable Infrastructure", description: "Built on a robust global network ensuring high uptime and consistent performance." },
-             ].map((feature, index) => (
-                <Card key={index} className="bg-card/70 hover:bg-card border-border/70 hover:border-primary/50 shadow-xl hover:shadow-2xl transition-all duration-300 rounded-xl p-8 flex flex-col items-center text-center transform hover:-translate-y-1 h-full">
-                  <div className="p-4 rounded-full bg-primary/10 mb-6 shadow-inner">
-                    <feature.icon className="h-10 w-10 text-primary" />
-                  </div>
-                  <h3 className="text-2xl font-semibold text-foreground mb-3">{feature.title}</h3>
-                  <p className="text-md text-muted-foreground">{feature.description}</p>
-                </Card>
-             ))}
-          </div>
-        </div>
-      </section>
+                {/* Overall Metrics Display */}
+                <div className="mt-16 max-w-3xl mx-auto p-6 bg-nebula-card-bg border border-nebula-border rounded-xl shadow-lg">
+                    <h3 className="text-2xl font-heading mb-6 text-center text-nebula-primary glow-text-primary">Service Excellence Metrics</h3>
+                    <div className="space-y-4">
+                        {features.filter(f => f.metric).map((item, idx) => (
+                            <div key={idx}>
+                                <div className="flex justify-between text-sm font-medium text-nebula-foreground mb-1">
+                                    <span>{item.metricLabel || item.title.split(' ')[0]}</span>
+                                    <span className={item.metricColor}>{item.metric}</span>
+                                </div>
+                                <div className="w-full bg-nebula-bg h-3 rounded-full overflow-hidden border border-nebula-border/30">
+                                    <div 
+                                        className={`h-full rounded-full ${item.metric === "Instant" || item.metric === "End-to-End" || item.metric === "Guaranteed" || item.metric === "99.999%" ? "bg-gradient-to-r from-nebula-primary to-nebula-accent" : "bg-nebula-muted-foreground"}`}
+                                        style={{ width: item.metric === "Instant" || item.metric === "End-to-End" || item.metric === "Guaranteed" || item.metric === "99.999%" ? '100%' : '70%' }} // Mocked width
+                                    ></div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </div>
+        </section>
 
-      {/* Footer */}
-       <footer className="flex flex-col gap-2 sm:flex-row py-10 w-full shrink-0 items-center border-t bg-secondary/50 text-muted-foreground">
-        <div className="container mx-auto px-4 md:px-6 flex flex-col sm:flex-row items-center justify-between text-md">
-            <p>&copy; {new Date().getFullYear()} ControlD Manager. All rights reserved.</p>
-        </div>
-      </footer>
+        {/* Reliability & Uptime Section */}
+        <section className="py-20 md:py-24 bg-nebula-grid-pattern relative z-10">
+            <div className="container mx-auto px-6">
+                <div className="flex flex-col lg:flex-row items-center gap-12">
+                    <div className="lg:w-1/2">
+                        <h2 className="text-4xl md:text-5xl font-heading mb-6 glow-text-secondary">
+                           <span className="text-nebula-primary">99.999%</span> Uptime Guarantee
+                        </h2>
+                        <p className="text-nebula-muted-foreground text-lg mb-8">
+                            Our service relies on ControlD's robust infrastructure, ensuring your IP authorizations are consistently applied and available when you need them most.
+                        </p>
+                        <div className="space-y-6">
+                            <div className="flex items-start">
+                                <div className="flex-shrink-0 w-10 h-10 rounded-full bg-nebula-primary/10 flex items-center justify-center mr-4 border border-nebula-primary/30">
+                                    <Server className="h-5 w-5 text-nebula-primary" />
+                                </div>
+                                <div>
+                                    <h3 className="text-xl font-heading text-nebula-foreground">ControlD Infrastructure</h3>
+                                    <p className="text-nebula-muted-foreground text-sm">Leveraging multiple data centers for continuous availability of the underlying DNS service.</p>
+                                </div>
+                            </div>
+                            <div className="flex items-start">
+                                <div className="flex-shrink-0 w-10 h-10 rounded-full bg-nebula-secondary/10 flex items-center justify-center mr-4 border border-nebula-secondary/30">
+                                    <Shuffle className="h-5 w-5 text-nebula-secondary" />
+                                </div>
+                                <div>
+                                    <h3 className="text-xl font-heading text-nebula-foreground">Reliable API Interaction</h3>
+                                    <p className="text-nebula-muted-foreground text-sm">Seamless API communication ensures your IP changes are processed promptly.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="lg:w-1/2 relative mt-10 lg:mt-0">
+                        <div className="bg-nebula-card-bg rounded-xl p-6 md:p-8 shadow-xl glow-border-effect-primary">
+                            <h3 className="text-xl font-heading mb-4 text-center text-nebula-primary">Global Profile Access Speed</h3>
+                            <p className="text-xs text-nebula-muted-foreground text-center mb-6">IP authorization changes are propagated rapidly via ControlD's global network.</p>
+                            <div className="h-48 md:h-64 bg-nebula-bg/50 rounded-lg p-4">
+                                {/* Mocked Bar Chart */}
+                                <div className="h-full flex items-end justify-around space-x-1 md:space-x-2">
+                                    {[70, 90, 80, 95, 75].map((h, i) => (
+                                        <div key={i} className="w-1/5 rounded-t-md bg-gradient-to-t from-nebula-primary/70 to-nebula-accent/70 animate-pulse-slow" style={{ height: `${h}%`, animationDelay: `${i * 0.1}s` }}></div>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2 md:gap-4 text-center mt-6">
+                                <div>
+                                    <div className="text-xl md:text-2xl font-bold font-heading text-nebula-primary">Fast</div>
+                                    <div className="text-xs text-nebula-muted-foreground">North America</div>
+                                </div>
+                                <div>
+                                    <div className="text-xl md:text-2xl font-bold font-heading text-nebula-primary">Fast</div>
+                                    <div className="text-xs text-nebula-muted-foreground">Europe</div>
+                                </div>
+                                <div>
+                                    <div className="text-xl md:text-2xl font-bold font-heading text-nebula-primary">Fast</div>
+                                    <div className="text-xs text-nebula-muted-foreground">Asia</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        {/* Simplified Footer */}
+        <footer className="bg-nebula-bg py-10 border-t border-nebula-border/20 relative z-10">
+            <div className="container mx-auto px-6 text-center">
+                <p className="text-nebula-muted-foreground text-sm">
+                    &copy; {currentYear} ControlD Manager. All rights reserved.
+                </p>
+                 <p className="text-xs text-nebula-muted-foreground/50 mt-1">
+                    This site provides a management interface for ControlD services. Not affiliated with Control D.
+                </p>
+            </div>
+        </footer>
     </div>
   );
 }
-
