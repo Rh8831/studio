@@ -1,4 +1,4 @@
-
+// src/app/page.tsx
 'use client';
 
 import Link from 'next/link';
@@ -11,19 +11,18 @@ import {
   Loader2,
   Info,
   ArrowRight,
-  CheckCircle as LucideCheckCircle,
-  ShieldCheck as LucideShieldCheck,
-  Zap as LucideZap,
-  Globe as LucideGlobe,
-  ListChecks as LucideListChecks,
+  CheckCircle as LucideCheckCircle, // Renamed to avoid conflict
+  ShieldCheck as LucideShieldCheck, // Renamed
+  Zap as LucideZap, // Renamed
+  Globe as LucideGlobe, // Renamed
+  ListChecks as LucideListChecks, // Renamed
   Rocket,
   LockKeyhole,
   EyeOff,
-  SlidersHorizontal,
   ServerIcon,
   Shuffle,
   Gauge,
-  Menu as MenuIcon,
+  Menu as MenuIcon, // For mobile nav toggle in your navigation.tsx
 } from 'lucide-react';
 
 import { Button as ShadButton } from '@/components/ui/button';
@@ -38,6 +37,9 @@ import { authorizeIpWithCodeAction, getDeviceConfigsAction, type DeviceConfig } 
 
 const IP_REGEX = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
 const NUM_BARS = 20; // Number of bars to display in the chart
+const MIN_BAR_HEIGHT = 20; // Minimum height percentage for bars
+const MAX_BAR_HEIGHT = 95; // Maximum height percentage for bars
+
 
 export default function Home() {
     const [detectedIp, setDetectedIp] = useState<string | null>(null);
@@ -56,7 +58,7 @@ export default function Home() {
     const { toast } = useToast();
 
     const [barHeights, setBarHeights] = useState<number[]>(
-        () => Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * 76) + 20) // Initial random heights (20% to 95%)
+        () => Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT)
     );
 
     useEffect(() => {
@@ -97,15 +99,18 @@ export default function Home() {
     useEffect(() => {
         const chartInterval = setInterval(() => {
             setBarHeights(prevHeights => {
-                const newRandomHeight = Math.floor(Math.random() * 76) + 20; // Generate ONE new height for the new bar
-                // Create a new array: take all elements of prevHeights *except the first one*, then add the new random height at the end.
-                // This preserves the heights of the shifting bars.
+                let newRandomHeight;
+                const lastBarHeight = prevHeights[prevHeights.length - 1];
+                do {
+                    newRandomHeight = Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT;
+                } while (newRandomHeight === lastBarHeight); // Ensure new bar is not same height as the one it's 'pushing'
+                
                 return [...prevHeights.slice(1), newRandomHeight];
             });
         }, 10000); // Update every 10 seconds
 
-        return () => clearInterval(chartInterval); // Cleanup interval on component unmount
-    }, []); // Empty dependency array ensures this effect runs only once on mount to set up the interval
+        return () => clearInterval(chartInterval);
+    }, []);
 
     const handleAuthorizeWithCode = () => {
         setDnsServers(null);
@@ -156,9 +161,8 @@ export default function Home() {
 
   return (
     <div className="font-sans bg-nebula-bg text-nebula-foreground min-h-screen overflow-x-hidden">
-        {/* Floating orbs are defined in globals.css for cleaner JSX */}
-        <div className="orb orb-1"></div>
-        <div className="orb orb-2"></div>
+        <div className="orb orb-1 animate-float"></div>
+        <div className="orb orb-2 animate-float" style={{animationDirection: 'reverse', animationDuration: '10s'}}></div>
 
         {/* Hero Section */}
         <section className="relative bg-nebula-grid-pattern overflow-hidden -mt-16 pt-28 md:pt-40 lg:pt-48 xl:pt-64 pb-12 md:pb-24 lg:pb-32 xl:pb-48">
@@ -413,7 +417,7 @@ export default function Home() {
                                 {barHeights.map((height, i) => (
                                     <div 
                                         key={i} 
-                                        className="w-3 md:w-4 bg-nebula-primary rounded-t ease-out" // Removed transition-all duration-300
+                                        className="w-3 md:w-4 bg-nebula-primary rounded-t"
                                         style={{ height: `${height}%` }}
                                     ></div>
                                 ))}
@@ -455,5 +459,3 @@ export default function Home() {
     </div>
   );
 }
-
-    
