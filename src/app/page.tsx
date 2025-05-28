@@ -15,10 +15,10 @@ import {
   ShieldCheck as LucideShieldCheck,
   Zap as LucideZap,
   Globe as LucideGlobe,
-  ListChecks,
-  EyeOff,
+  ListChecks as LucideListChecks,
   Rocket,
   LockKeyhole,
+  EyeOff,
   SlidersHorizontal,
   ServerIcon,
   Shuffle,
@@ -37,7 +37,7 @@ import { useToast } from '@/hooks/use-toast';
 import { authorizeIpWithCodeAction, getDeviceConfigsAction, type DeviceConfig } from '@/app/actions';
 
 const IP_REGEX = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
-const NUM_BARS = 20; 
+const NUM_BARS = 20; // Number of bars to display in the chart
 
 export default function Home() {
     const [detectedIp, setDetectedIp] = useState<string | null>(null);
@@ -56,7 +56,7 @@ export default function Home() {
     const { toast } = useToast();
 
     const [barHeights, setBarHeights] = useState<number[]>(
-        Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * 75) + 20)
+        Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * 75) + 20) // Initial random heights
     );
 
     useEffect(() => {
@@ -92,11 +92,15 @@ export default function Home() {
         };
         fetchInitialData();
         
-        const intervalId = setInterval(() => {
-            setBarHeights(Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * 76) + 20));
-        }, 10000); // Update every 10 seconds
+        const chartInterval = setInterval(() => {
+            setBarHeights(prevHeights => {
+                const newRandomHeight = Math.floor(Math.random() * 75) + 20; // New height for the bar being added
+                const updatedHeights = [...prevHeights.slice(1), newRandomHeight]; // Remove first, add new to end
+                return updatedHeights;
+            });
+        }, 1000); // Update every 1 second for a scrolling effect
 
-        return () => clearInterval(intervalId); 
+        return () => clearInterval(chartInterval); // Cleanup interval on component unmount
     }, [toast]);
 
     const handleAuthorizeWithCode = () => {
@@ -324,28 +328,22 @@ export default function Home() {
                     </p>
                 </div>
                 
-                <div className="grid md:grid-cols-2 gap-10 items-stretch"> 
-                    {/* Left Column: Textual Features */}
-                    <div className="space-y-10">
-                        {featureItems.map((feature, index) => (
-                            <div key={index} className="flex items-start gap-6">
-                                <div className={`p-3 rounded-full bg-opacity-10 flex-shrink-0 ${
-                                    index === 0 ? 'bg-nebula-primary' : index === 1 ? 'bg-nebula-secondary' : 'bg-nebula-accent'
-                                }`}>
-                                    <feature.icon className={`h-7 w-7 ${
-                                        index === 0 ? 'text-nebula-primary' : index === 1 ? 'text-nebula-secondary' : 'text-nebula-accent'
-                                    }`} />
-                                </div>
-                                <div>
-                                    <h3 className="text-2xl font-heading mb-2 text-nebula-foreground">{feature.title}</h3>
-                                    <p className="text-nebula-muted-foreground text-md">{feature.description}</p>
-                                </div>
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-10 items-stretch"> {/* Changed to lg:grid-cols-3 to fit the 3 features */}
+                    {featureItems.map((feature, index) => (
+                        <div key={index} className="feature-card-nebula flex flex-col items-center text-center h-full"> {/* Added h-full */}
+                            <div className={`p-4 rounded-full bg-opacity-10 flex-shrink-0 mb-6 shadow-inner ${
+                                index === 0 ? 'bg-nebula-primary border border-nebula-primary/30' : index === 1 ? 'bg-nebula-secondary border border-nebula-secondary/30' : 'bg-nebula-accent border border-nebula-accent/30'
+                            }`}>
+                                <feature.icon className={`h-10 w-10 ${
+                                    index === 0 ? 'text-nebula-primary' : index === 1 ? 'text-nebula-secondary' : 'text-nebula-accent'
+                                }`} />
                             </div>
-                        ))}
-                    </div>
-
-                    {/* Right Column: Performance Metrics Card */}
-                    <div className="bg-nebula-card-bg/80 border border-nebula-border/40 rounded-xl shadow-xl p-6 md:p-8 glow-border-effect-primary flex flex-col">
+                            <h3 className="text-2xl font-heading mb-3 text-nebula-foreground">{feature.title}</h3>
+                            <p className="text-nebula-muted-foreground text-md flex-grow">{feature.description}</p>
+                        </div>
+                    ))}
+                     {/* Performance Metrics Card on the right of features */}
+                    <div className="lg:col-span-2 bg-nebula-card-bg/80 border border-nebula-border/40 rounded-xl shadow-xl p-6 md:p-8 glow-border-effect-primary flex flex-col mt-10 lg:mt-0"> {/* Ensure this spans two columns on larger screens or adjust grid above */}
                         <h3 className="text-2xl font-heading mb-8 text-center md:text-left text-nebula-primary glow-text-primary">Performance Metrics</h3>
                         <div className="space-y-5 flex-grow">
                             {performanceMetrics.map((metric) => (
