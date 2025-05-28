@@ -1,29 +1,33 @@
-
 'use client';
 
 import Link from 'next/link';
-// import Image from 'next/image'; // Image component not directly used in the final hero of this version
+import Image from 'next/image';
 import { useEffect, useState, useTransition } from 'react';
-import { 
-    KeyRound, Wifi, XCircle, Loader2, Info, ArrowRight, 
-    CheckCircle as LucideCheckCircle, 
-    ShieldCheck as LucideShieldCheck, 
-    Zap as LucideZap, 
-    Globe as LucideGlobe, 
-    ListChecks as LucideListChecks,
-    EyeOff as LucideEyeOff, // Added EyeOff
-    Rocket as LucideRocket, // Added Rocket
-    LockKeyhole as LucideLockKeyhole, // Added LockKeyhole
-    SlidersHorizontal,
-    ServerIcon,
-    Shuffle,
-    Gauge,
-    Menu as MenuIcon // For mobile menu if we add it back via ShadCN
+import {
+  KeyRound,
+  Wifi,
+  XCircle,
+  Loader2,
+  Info,
+  ArrowRight,
+  CheckCircle as LucideCheckCircle,
+  ShieldCheck as LucideShieldCheck,
+  Zap as LucideZap,
+  Globe as LucideGlobe,
+  ListChecks,
+  EyeOff, // Added EyeOff here
+  Rocket,
+  LockKeyhole, // Assuming this was intended based on previous feature list
+  SlidersHorizontal,
+  ServerIcon,
+  Shuffle,
+  Gauge,
+  Menu as MenuIcon,
 } from 'lucide-react';
 
 import { Button as ShadButton } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Alert, AlertDescription, AlertTitle as ShadAlertTitle } from "@/components/ui/alert"; // Renamed to avoid conflict with HTMLTitleElement
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Input as ShadInput } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -32,6 +36,7 @@ import { useToast } from '@/hooks/use-toast';
 import { authorizeIpWithCodeAction, getDeviceConfigsAction, type DeviceConfig } from '@/app/actions';
 
 const IP_REGEX = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
+const NUM_BARS = 20; // Number of bars in the mock chart
 
 export default function Home() {
     const [detectedIp, setDetectedIp] = useState<string | null>(null);
@@ -49,6 +54,10 @@ export default function Home() {
     const [authorizationMessage, setAuthorizationMessage] = useState<string | null>(null);
     const { toast } = useToast();
 
+    const [barHeights, setBarHeights] = useState<number[]>(
+        Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * 75) + 20)
+    );
+
     useEffect(() => {
         setCurrentYear(new Date().getFullYear());
         const fetchInitialData = async () => {
@@ -61,7 +70,7 @@ export default function Home() {
                 setDetectedIp(ipData.ip);
             } catch (error) {
                 console.error("Failed to fetch IP:", error);
-                toast({ title: 'IP Detection Error', description: 'Your IP address was not detected. Please enter it manually.', variant: 'warning' });
+                toast({ title: 'IP Detection Error', description: 'Your IP was not detected. Please enter it manually.', variant: 'warning' });
             } finally {
                 setIpLoading(false);
             }
@@ -81,6 +90,12 @@ export default function Home() {
             }
         };
         fetchInitialData();
+        
+        const intervalId = setInterval(() => {
+            setBarHeights(Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * 76) + 20));
+        }, 700);
+
+        return () => clearInterval(intervalId);
     }, [toast]);
 
     const handleAuthorizeWithCode = () => {
@@ -104,7 +119,7 @@ export default function Home() {
                     const selectedDevice = deviceConfigs.find(d => d.deviceId === selectedDeviceId);
                     const deviceName = selectedDevice ? selectedDevice.name : 'selected device';
                     setDnsServers(null);
-                     toast({ title: 'Success', description: `${result.message || `IP ${ipToAuthorize} authorized for ${deviceName}`}. DNS server info for this profile might be incomplete.`, variant: 'default' });
+                    toast({ title: 'Success', description: `${result.message || `IP ${ipToAuthorize} authorized for ${deviceName}`}. DNS server info for this profile might be incomplete.`, variant: 'default' });
                 }
                 toast({ title: 'Success!', description: result.message || `IP address ${ipToAuthorize} authorized successfully.` });
             } else {
@@ -118,9 +133,9 @@ export default function Home() {
     const isLoading = ipLoading || loadingDevices;
 
     const featureItems = [
-      { icon: LucideRocket, title: "Unmatched Performance", description: "Fast IP authorization, global profile access for optimized connections." },
-      { icon: LucideLockKeyhole, title: "Military-Grade Security", description: "Your IP authorization is managed securely, with API keys handled server-side." },
-      { icon: LucideEyeOff, title: "True Privacy", description: "We facilitate your privacy through ControlD's robust features. Your IP, your control." },
+      { icon: Rocket, title: "Unmatched Performance", description: "Fast IP authorization, global profile access for optimized connections." },
+      { icon: LockKeyhole, title: "Military-Grade Security", description: "Your IP authorization is managed securely, with API keys handled server-side." },
+      { icon: EyeOff, title: "True Privacy", description: "We facilitate your privacy through ControlD's robust features. Your IP, your control." },
     ];
     
     const performanceMetrics = [
@@ -133,10 +148,11 @@ export default function Home() {
 
   return (
     <div className="font-sans bg-nebula-bg text-nebula-foreground min-h-screen overflow-x-hidden">
+        {/* Floating orbs - kept as per previous version */}
         <div className="orb orb-1 animate-float"></div>
         <div className="orb orb-2 animate-float" style={{animationDirection: 'reverse', animationDuration: '10s'}}></div>
 
-        {/* Hero Section */}
+        {/* Hero Section - Styled as per Nebula Nexus Image */}
         <section className="relative bg-nebula-grid-pattern overflow-hidden -mt-16 pt-32 md:pt-48 lg:pt-56 pb-20 md:pb-32 lg:pb-40">
           <div className="container mx-auto px-6 relative z-10">
             <div className="grid lg:grid-cols-2 gap-12 items-center">
@@ -188,7 +204,7 @@ export default function Home() {
 
                   <div className="p-4 bg-black/20 rounded-lg">
                     <div className="flex items-center text-nebula-foreground mb-1">
-                      <LucideEyeOff className="text-nebula-accent h-5 w-5 mr-3 shrink-0" /> 
+                      <EyeOff className="text-nebula-accent h-5 w-5 mr-3 shrink-0" /> 
                       <span className="font-medium">Privacy Level</span>
                     </div>
                     <p className="text-nebula-green-accent font-semibold text-lg ml-8">Maximized</p>
@@ -265,14 +281,14 @@ export default function Home() {
                         {authorizationError && ( 
                             <Alert variant="destructive" className="mt-6 p-4 alert-nebula-destructive">
                                 <XCircle className="h-5 w-5 mr-2" /> 
-                                <ShadAlertTitle className="alert-title-nebula text-lg">Authorization Failed</ShadAlertTitle>
+                                <AlertTitle className="alert-title-nebula text-lg">Authorization Failed</AlertTitle>
                                 <AlertDescription className="text-base">{authorizationError}</AlertDescription>
                             </Alert> 
                         )}
                         {authorizationMessage && !authorizationError && (
                             <Alert variant="default" className="mt-6 p-4 alert-nebula-success">
                                 <LucideCheckCircle className="h-5 w-5 mr-2" />
-                                <ShadAlertTitle className="alert-title-nebula font-semibold text-lg">Authorization Processed</ShadAlertTitle>
+                                <AlertTitle className="alert-title-nebula font-semibold text-lg">Authorization Processed</AlertTitle>
                                 <AlertDescription className="mt-2 space-y-1 text-base">
                                     <p>{authorizationMessage}</p>
                                     {dnsServers && dnsServers.length > 0 && (
@@ -287,7 +303,7 @@ export default function Home() {
                         {!detectedIp && !isLoading && !manualIp.trim() && ( 
                             <Alert variant="warning" className="mt-6 p-4 alert-nebula-warning">
                                 <Info className="h-5 w-5 mr-2" /> 
-                                <ShadAlertTitle className="alert-title-nebula text-lg">IP Detection Note</ShadAlertTitle>
+                                <AlertTitle className="alert-title-nebula text-lg">IP Detection Note</AlertTitle>
                                 <AlertDescription className="text-base">Your IP was not detected. Please enter the desired IP manually.</AlertDescription>
                             </Alert> 
                         )}
@@ -391,9 +407,12 @@ export default function Home() {
                                 <span className="text-nebula-primary text-sm font-medium">Near Real-time</span>
                             </div>
                             <div className="h-64 bg-nebula-bg/50 rounded-lg px-4 sm:px-6 py-4 mb-6 flex items-end space-x-1 md:space-x-2 justify-start">
-                                {/* Mock Bar Chart - Simple Divs for Visual */}
-                                {[30, 55, 40, 75, 60, 85, 50, 90, 65, 70, 45, 80, 35, 70, 50, 75, 60, 85, 40, 95].map((h, i) => (
-                                    <div key={i} className="w-2 md:w-3 bg-nebula-primary rounded-t transition-all duration-300 ease-out hover:opacity-80" style={{ height: `${h}%` }}></div>
+                                {barHeights.map((height, i) => (
+                                    <div 
+                                        key={i} 
+                                        className="w-2 md:w-3 bg-nebula-primary rounded-t transition-all duration-300 ease-out hover:opacity-80" 
+                                        style={{ height: `${height}%` }}
+                                    ></div>
                                 ))}
                             </div>
                             <div className="grid grid-cols-3 gap-4 text-center">
