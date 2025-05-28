@@ -11,9 +11,9 @@ import {
     Zap as LucideZap, 
     Globe as LucideGlobe, 
     ListChecks as LucideListChecks,
-    EyeOff as LucideEyeOff,
-    Rocket as LucideRocket,
-    LockKeyhole as LucideLockKeyhole,
+    EyeOff as LucideEyeOff, // Added EyeOff
+    Rocket as LucideRocket, // Added Rocket
+    LockKeyhole as LucideLockKeyhole, // Added LockKeyhole
     SlidersHorizontal,
     ServerIcon,
     Shuffle,
@@ -390,23 +390,23 @@ export default function Home() {
                                 <h3 className="text-xl font-heading text-nebula-foreground">Global Authorization Speed</h3>
                                 <span className="text-nebula-primary text-sm font-medium">Near Real-time</span>
                             </div>
-                            <div className="h-64 bg-nebula-bg/50 rounded-lg p-4 mb-6 flex items-end space-x-2 justify-center">
+                            <div className="h-64 bg-nebula-bg/50 rounded-lg px-4 sm:px-6 py-4 mb-6 flex items-end space-x-1 md:space-x-2 justify-start">
                                 {/* Mock Bar Chart - Simple Divs for Visual */}
-                                {[70, 50, 80, 60, 90, 40, 75, 55, 85, 65].map((h, i) => (
-                                    <div key={i} className="w-3 md:w-4 bg-nebula-primary rounded-t transition-all duration-300 ease-out hover:opacity-80" style={{ height: `${h}%` }}></div>
+                                {[30, 55, 40, 75, 60, 85, 50, 90, 65, 70, 45, 80, 35, 70, 50, 75, 60, 85, 40, 95].map((h, i) => (
+                                    <div key={i} className="w-2 md:w-3 bg-nebula-primary rounded-t transition-all duration-300 ease-out hover:opacity-80" style={{ height: `${h}%` }}></div>
                                 ))}
                             </div>
                             <div className="grid grid-cols-3 gap-4 text-center">
                                 <div>
-                                    <div className="text-2xl font-heading text-nebula-primary">Fast</div>
+                                    <div className="text-2xl font-heading text-nebula-primary">8ms</div>
                                     <div className="text-xs text-nebula-muted-foreground">North America</div>
                                 </div>
                                 <div>
-                                    <div className="text-2xl font-heading text-nebula-primary">Fast</div>
+                                    <div className="text-2xl font-heading text-nebula-primary">12ms</div>
                                     <div className="text-xs text-nebula-muted-foreground">Europe</div>
                                 </div>
                                 <div>
-                                    <div className="text-2xl font-heading text-nebula-primary">Fast</div>
+                                    <div className="text-2xl font-heading text-nebula-primary">16ms</div>
                                     <div className="text-xs text-nebula-muted-foreground">Asia</div>
                                 </div>
                             </div>
@@ -434,7 +434,3 @@ export default function Home() {
     </div>
   );
 }
-
-    
-
-    
