@@ -3,7 +3,7 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { useEffect, useState, useTransition, useCallback } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import {
   KeyRound,
   Wifi,
@@ -16,13 +16,14 @@ import {
   Zap as LucideZap,
   Globe as LucideGlobe,
   ListChecks as LucideListChecks,
+  EyeOff,
   Rocket,
   LockKeyhole,
-  EyeOff,
+  SlidersHorizontal,
   ServerIcon,
   Shuffle,
   Gauge,
-  Menu as MenuIcon, // Added MenuIcon for mobile nav if needed from original design
+  Menu as MenuIcon,
 } from 'lucide-react';
 
 import { Button as ShadButton } from '@/components/ui/button';
@@ -55,11 +56,12 @@ export default function Home() {
     const { toast } = useToast();
 
     const [barHeights, setBarHeights] = useState<number[]>(
-        Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * 75) + 20) // Initial random heights
+        () => Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * 76) + 20)
     );
 
     useEffect(() => {
-        setCurrentYear(new Date().getFullYear()); // Ensure year is client-side
+        setCurrentYear(new Date().getFullYear());
+
         const fetchInitialData = async () => {
             setIpLoading(true);
             setLoadingDevices(true);
@@ -93,13 +95,12 @@ export default function Home() {
         
         const chartInterval = setInterval(() => {
             setBarHeights(prevHeights => {
-                const newRandomHeight = Math.floor(Math.random() * 75) + 20; // New height for the bar being added
-                const updatedHeights = [...prevHeights.slice(1), newRandomHeight]; // Remove first, add new to end
-                return updatedHeights;
+                const newRandomHeight = Math.floor(Math.random() * 76) + 20;
+                return [...prevHeights.slice(1), newRandomHeight];
             });
-        }, 10000); // Update every 10 seconds
+        }, 10000); 
 
-        return () => clearInterval(chartInterval); // Cleanup interval on component unmount
+        return () => clearInterval(chartInterval);
     }, [toast]);
 
     const handleAuthorizeWithCode = () => {
@@ -145,19 +146,19 @@ export default function Home() {
     const performanceMetrics = [
         { label: "Speed", value: "Instant", colorClass: "bg-nebula-primary", valueColorClass: "text-nebula-primary" },
         { label: "Security", value: "Enhanced", colorClass: "bg-nebula-secondary", valueColorClass: "text-nebula-secondary" },
-        { label: "Privacy", value: "Max Protected", colorClass: "bg-nebula-green-accent", valueColorClass: "text-nebula-green-accent" },
-        { label: "Uptime", value: "99.999%", colorClass: "bg-nebula-green-accent", valueColorClass: "text-nebula-green-accent" },
+        { label: "Privacy", value: "Max Protected", colorClass: "bg-nebula-accent", valueColorClass: "text-nebula-accent" },
+        { label: "Uptime", value: "99.999%", colorClass: "bg-green-500", valueColorClass: "text-green-400" },
     ];
 
 
   return (
     <div className="font-sans bg-nebula-bg text-nebula-foreground min-h-screen overflow-x-hidden">
-        {/* Floating orbs background */}
-        <div className="orb orb-1 animate-float"></div>
-        <div className="orb orb-2 animate-float" style={{animationDirection: 'reverse', animationDuration: '10s'}}></div>
+        {/* Orbs are defined in globals.css for cleaner JSX */}
 
         {/* Hero Section */}
         <section className="relative bg-nebula-grid-pattern overflow-hidden -mt-16 pt-28 md:pt-40 lg:pt-48 xl:pt-64 pb-12 md:pb-24 lg:pb-32 xl:pb-48">
+          <div className="orb orb-1 animate-float"></div>
+          <div className="orb orb-2 animate-float" style={{animationDirection: 'reverse', animationDuration: '10s'}}></div>
           <div className="container mx-auto px-6 relative z-10">
             <div className="grid lg:grid-cols-2 gap-12 items-center">
               {/* Left Side: Text Content & CTAs */}
@@ -262,7 +263,7 @@ export default function Home() {
                                         <SelectTrigger id="deviceSelect" className="nebula-select-trigger">
                                             <SelectValue placeholder="Select a profile..." />
                                         </SelectTrigger>
-                                        <SelectContent>
+                                        <SelectContent> 
                                             {deviceConfigs.map((device) => (
                                                 <SelectItem key={device.deviceId} value={device.deviceId} className="text-sm">
                                                     {device.name}
@@ -317,7 +318,6 @@ export default function Home() {
             </div>
         </section>
 
-
         {/* "Why Choose Us?" / Features Section */}
         <section id="features" className="py-20 md:py-24 relative z-10">
             <div className="container mx-auto px-6">
@@ -328,7 +328,7 @@ export default function Home() {
                     </p>
                 </div>
                 
-                <div className="grid md:grid-cols-2 lg:grid-cols-2 gap-10 items-stretch"> {/* Changed to lg:grid-cols-2 */}
+                <div className="grid md:grid-cols-2 lg:grid-cols-2 gap-10 items-stretch"> 
                     {featureItems.map((feature, index) => (
                         <div key={index} className="feature-card-nebula flex flex-col items-center text-center h-full">
                             <div className={`p-4 rounded-full bg-opacity-10 flex-shrink-0 mb-6 shadow-inner ${
@@ -368,10 +368,9 @@ export default function Home() {
         </section>
 
         {/* Uptime & Global Response Times Section */}
-        <section className="py-16 md:py-24 bg-nebula-bg relative z-10">
+        <section className="py-16 md:py-24 bg-nebula-bg relative z-10"> 
             <div className="container mx-auto px-6">
                 <div className="flex flex-col lg:flex-row items-center gap-12 lg:gap-16">
-                    {/* Left Column: Uptime Text */}
                     <div className="lg:w-1/2 text-center lg:text-left">
                         <h2 className="text-3xl md:text-4xl font-heading mb-6">
                             <span className="text-nebula-primary glow-text-primary">99.999%</span> Uptime Guarantee
@@ -401,7 +400,6 @@ export default function Home() {
                         </div>
                     </div>
 
-                    {/* Right Column: Global Response Times Card */}
                     <div className="lg:w-1/2 relative mt-10 lg:mt-0">
                         <div className="bg-nebula-card-bg/80 backdrop-blur-md rounded-xl p-6 md:p-8 glow-border-effect-primary shadow-2xl">
                             <div className="flex justify-between items-center mb-6">
@@ -412,7 +410,7 @@ export default function Home() {
                                 {barHeights.map((height, i) => (
                                     <div 
                                         key={i} 
-                                        className="w-3 md:w-4 bg-nebula-primary rounded-t transition-all duration-300 ease-out hover:opacity-80" 
+                                        className="w-3 md:w-4 bg-nebula-primary rounded-t transition-all duration-300 ease-out" 
                                         style={{ height: `${height}%` }}
                                     ></div>
                                 ))}
@@ -440,7 +438,6 @@ export default function Home() {
             </div>
         </section>
 
-
         {/* Simplified Footer */}
         <footer className="bg-nebula-bg py-10 border-t border-nebula-border/20 relative z-10">
             <div className="container mx-auto px-6 text-center">
@@ -455,3 +452,5 @@ export default function Home() {
     </div>
   );
 }
+
+    
