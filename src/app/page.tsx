@@ -2,6 +2,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { useEffect, useState, useTransition } from 'react';
 import {
   KeyRound,
@@ -10,14 +11,14 @@ import {
   Loader2,
   Info,
   ArrowRight,
-  CheckCircle as LucideCheckCircle, // Renamed to avoid conflict if a custom CheckCircle is made
-  ShieldCheck as LucideShieldCheck, // Renamed
-  Zap as LucideZap, // Renamed
-  Globe as LucideGlobe, // Renamed
-  ListChecks as LucideListChecks, // Renamed
-  EyeOff,
+  CheckCircle as LucideCheckCircle,
+  ShieldCheck as LucideShieldCheck,
+  Zap as LucideZap,
+  Globe as LucideGlobe,
+  ListChecks as LucideListChecks,
   Rocket,
   LockKeyhole,
+  EyeOff,
   SlidersHorizontal,
   ServerIcon,
   Shuffle,
@@ -54,7 +55,6 @@ export default function Home() {
     const [authorizationMessage, setAuthorizationMessage] = useState<string | null>(null);
     const { toast } = useToast();
 
-    // State for bar chart animation
     const [barHeights, setBarHeights] = useState<number[]>(
         () => Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * 76) + 20) // Initial random heights (20% to 95%)
     );
@@ -94,19 +94,18 @@ export default function Home() {
         fetchInitialData();
     }, [toast]);
 
-    // Effect for bar chart animation
     useEffect(() => {
         const chartInterval = setInterval(() => {
             setBarHeights(prevHeights => {
-                const newRandomHeight = Math.floor(Math.random() * 76) + 20; // Generate one new height (20% to 95%)
-                // Create a new array: take all but the first element, then add the new one at the end
+                const newRandomHeight = Math.floor(Math.random() * 76) + 20; // Generate ONE new height for the new bar
+                // Create a new array: take all elements of prevHeights *except the first one*, then add the new random height at the end.
+                // This preserves the heights of the shifting bars.
                 return [...prevHeights.slice(1), newRandomHeight];
             });
         }, 10000); // Update every 10 seconds
 
         return () => clearInterval(chartInterval); // Cleanup interval on component unmount
-    }, []); // Empty dependency array ensures this runs once on mount
-
+    }, []); // Empty dependency array ensures this effect runs only once on mount to set up the interval
 
     const handleAuthorizeWithCode = () => {
         setDnsServers(null);
@@ -155,15 +154,14 @@ export default function Home() {
         { label: "Uptime", value: "99.999%", colorClass: "bg-green-500", valueColorClass: "text-green-400" },
     ];
 
-
   return (
     <div className="font-sans bg-nebula-bg text-nebula-foreground min-h-screen overflow-x-hidden">
-        {/* Orbs are defined in globals.css for cleaner JSX */}
+        {/* Floating orbs are defined in globals.css for cleaner JSX */}
+        <div className="orb orb-1"></div>
+        <div className="orb orb-2"></div>
 
         {/* Hero Section */}
         <section className="relative bg-nebula-grid-pattern overflow-hidden -mt-16 pt-28 md:pt-40 lg:pt-48 xl:pt-64 pb-12 md:pb-24 lg:pb-32 xl:pb-48">
-          <div className="orb orb-1 animate-float"></div>
-          <div className="orb orb-2 animate-float" style={{animationDirection: 'reverse', animationDuration: '10s'}}></div>
           <div className="container mx-auto px-6 relative z-10">
             <div className="grid lg:grid-cols-2 gap-12 items-center">
               {/* Left Side: Text Content & CTAs */}
@@ -415,7 +413,7 @@ export default function Home() {
                                 {barHeights.map((height, i) => (
                                     <div 
                                         key={i} 
-                                        className="w-3 md:w-4 bg-nebula-primary rounded-t transition-all duration-300 ease-out" 
+                                        className="w-3 md:w-4 bg-nebula-primary rounded-t ease-out" // Removed transition-all duration-300
                                         style={{ height: `${height}%` }}
                                     ></div>
                                 ))}
