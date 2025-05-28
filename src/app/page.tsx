@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -15,9 +16,9 @@ import {
   Zap as LucideZap,
   Globe as LucideGlobe,
   ListChecks,
-  EyeOff, // Added EyeOff here
+  EyeOff,
   Rocket,
-  LockKeyhole, // Assuming this was intended based on previous feature list
+  LockKeyhole,
   SlidersHorizontal,
   ServerIcon,
   Shuffle,
@@ -36,7 +37,7 @@ import { useToast } from '@/hooks/use-toast';
 import { authorizeIpWithCodeAction, getDeviceConfigsAction, type DeviceConfig } from '@/app/actions';
 
 const IP_REGEX = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
-const NUM_BARS = 20; // Number of bars in the mock chart
+const NUM_BARS = 20; 
 
 export default function Home() {
     const [detectedIp, setDetectedIp] = useState<string | null>(null);
@@ -93,9 +94,9 @@ export default function Home() {
         
         const intervalId = setInterval(() => {
             setBarHeights(Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * 76) + 20));
-        }, 700);
+        }, 10000); // Update every 10 seconds
 
-        return () => clearInterval(intervalId);
+        return () => clearInterval(intervalId); 
     }, [toast]);
 
     const handleAuthorizeWithCode = () => {
@@ -148,12 +149,11 @@ export default function Home() {
 
   return (
     <div className="font-sans bg-nebula-bg text-nebula-foreground min-h-screen overflow-x-hidden">
-        {/* Floating orbs - kept as per previous version */}
         <div className="orb orb-1 animate-float"></div>
         <div className="orb orb-2 animate-float" style={{animationDirection: 'reverse', animationDuration: '10s'}}></div>
 
-        {/* Hero Section - Styled as per Nebula Nexus Image */}
-        <section className="relative bg-nebula-grid-pattern overflow-hidden -mt-16 pt-32 md:pt-48 lg:pt-56 pb-20 md:pb-32 lg:pb-40">
+        {/* Hero Section */}
+        <section className="relative bg-nebula-grid-pattern overflow-hidden -mt-16 pt-28 md:pt-40 lg:pt-48 xl:pt-64 pb-12 md:pb-24 lg:pb-32 xl:pb-48">
           <div className="container mx-auto px-6 relative z-10">
             <div className="grid lg:grid-cols-2 gap-12 items-center">
               {/* Left Side: Text Content & CTAs */}
@@ -225,7 +225,7 @@ export default function Home() {
                     <KeyRound className="h-12 w-12 text-nebula-primary glow-text-primary" />
                     <h2 className="text-3xl md:text-4xl font-heading tracking-tight text-white glow-text-primary">Activate Your Service</h2>
                     <p className="max-w-lg text-nebula-muted-foreground md:text-xl">
-                        Enter your access code and the IP address you wish to authorize. Your current IP is {isLoading ? 'detecting...' : (detectedIp ? <span className="text-nebula-primary font-mono">{` ${detectedIp}`}</span> : <span className="text-nebula-secondary">'not detected'</span>)}.
+                        Enter your access code and the IP address you wish to authorize. Your current IP is {isLoading ? 'detecting...' : (detectedIp ? <span className="text-nebula-primary font-mono">{` ${detectedIp}`}</span> : <span className="text-red-400">'not detected'</span>)}.
                     </p>
                 </div>
 
