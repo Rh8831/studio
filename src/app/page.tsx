@@ -2,7 +2,6 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { useEffect, useState, useTransition } from 'react';
 import {
   KeyRound,
@@ -11,11 +10,11 @@ import {
   Loader2,
   Info,
   ArrowRight,
-  CheckCircle as LucideCheckCircle,
-  ShieldCheck as LucideShieldCheck,
-  Zap as LucideZap,
-  Globe as LucideGlobe,
-  ListChecks as LucideListChecks,
+  CheckCircle as LucideCheckCircle, // Renamed to avoid conflict if a custom CheckCircle is made
+  ShieldCheck as LucideShieldCheck, // Renamed
+  Zap as LucideZap, // Renamed
+  Globe as LucideGlobe, // Renamed
+  ListChecks as LucideListChecks, // Renamed
   EyeOff,
   Rocket,
   LockKeyhole,
@@ -55,8 +54,9 @@ export default function Home() {
     const [authorizationMessage, setAuthorizationMessage] = useState<string | null>(null);
     const { toast } = useToast();
 
+    // State for bar chart animation
     const [barHeights, setBarHeights] = useState<number[]>(
-        () => Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * 76) + 20)
+        () => Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * 76) + 20) // Initial random heights (20% to 95%)
     );
 
     useEffect(() => {
@@ -92,16 +92,21 @@ export default function Home() {
             }
         };
         fetchInitialData();
-        
+    }, [toast]);
+
+    // Effect for bar chart animation
+    useEffect(() => {
         const chartInterval = setInterval(() => {
             setBarHeights(prevHeights => {
-                const newRandomHeight = Math.floor(Math.random() * 76) + 20;
+                const newRandomHeight = Math.floor(Math.random() * 76) + 20; // Generate one new height (20% to 95%)
+                // Create a new array: take all but the first element, then add the new one at the end
                 return [...prevHeights.slice(1), newRandomHeight];
             });
-        }, 10000); 
+        }, 10000); // Update every 10 seconds
 
-        return () => clearInterval(chartInterval);
-    }, [toast]);
+        return () => clearInterval(chartInterval); // Cleanup interval on component unmount
+    }, []); // Empty dependency array ensures this runs once on mount
+
 
     const handleAuthorizeWithCode = () => {
         setDnsServers(null);
