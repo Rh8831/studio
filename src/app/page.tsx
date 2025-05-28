@@ -3,7 +3,7 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useState, useTransition, useCallback } from 'react';
 import {
   KeyRound,
   Wifi,
@@ -19,11 +19,10 @@ import {
   Rocket,
   LockKeyhole,
   EyeOff,
-  SlidersHorizontal,
   ServerIcon,
   Shuffle,
   Gauge,
-  Menu as MenuIcon,
+  Menu as MenuIcon, // Added MenuIcon for mobile nav if needed from original design
 } from 'lucide-react';
 
 import { Button as ShadButton } from '@/components/ui/button';
@@ -60,7 +59,7 @@ export default function Home() {
     );
 
     useEffect(() => {
-        setCurrentYear(new Date().getFullYear());
+        setCurrentYear(new Date().getFullYear()); // Ensure year is client-side
         const fetchInitialData = async () => {
             setIpLoading(true);
             setLoadingDevices(true);
@@ -98,7 +97,7 @@ export default function Home() {
                 const updatedHeights = [...prevHeights.slice(1), newRandomHeight]; // Remove first, add new to end
                 return updatedHeights;
             });
-        }, 1000); // Update every 1 second for a scrolling effect
+        }, 10000); // Update every 10 seconds
 
         return () => clearInterval(chartInterval); // Cleanup interval on component unmount
     }, [toast]);
@@ -153,6 +152,7 @@ export default function Home() {
 
   return (
     <div className="font-sans bg-nebula-bg text-nebula-foreground min-h-screen overflow-x-hidden">
+        {/* Floating orbs background */}
         <div className="orb orb-1 animate-float"></div>
         <div className="orb orb-2 animate-float" style={{animationDirection: 'reverse', animationDuration: '10s'}}></div>
 
@@ -195,7 +195,7 @@ export default function Home() {
                       <LucideZap className="text-nebula-primary h-5 w-5 mr-3 shrink-0" />
                       <span className="font-medium">Connection Speed</span>
                     </div>
-                    <p className="text-nebula-green-accent font-semibold text-lg ml-8">Optimized</p>
+                    <p className="text-green-400 font-semibold text-lg ml-8">Optimized</p>
                   </div>
 
                   <div className="p-4 bg-black/20 rounded-lg">
@@ -203,7 +203,7 @@ export default function Home() {
                       <LucideShieldCheck className="text-nebula-secondary h-5 w-5 mr-3 shrink-0" />
                       <span className="font-medium">Security Status</span>
                     </div>
-                    <p className="text-nebula-green-accent font-semibold text-lg ml-8">Enhanced Protection</p>
+                    <p className="text-green-400 font-semibold text-lg ml-8">Enhanced Protection</p>
                   </div>
 
                   <div className="p-4 bg-black/20 rounded-lg">
@@ -211,7 +211,7 @@ export default function Home() {
                       <EyeOff className="text-nebula-accent h-5 w-5 mr-3 shrink-0" /> 
                       <span className="font-medium">Privacy Level</span>
                     </div>
-                    <p className="text-nebula-green-accent font-semibold text-lg ml-8">Maximized</p>
+                    <p className="text-green-400 font-semibold text-lg ml-8">Maximized</p>
                   </div>
                 </div>
                 <Link href="#activate" className="mt-8 block w-full text-center btn-nebula-primary py-3 text-base">
@@ -328,22 +328,26 @@ export default function Home() {
                     </p>
                 </div>
                 
-                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-10 items-stretch"> {/* Changed to lg:grid-cols-3 to fit the 3 features */}
+                <div className="grid md:grid-cols-2 lg:grid-cols-2 gap-10 items-stretch"> {/* Changed to lg:grid-cols-2 */}
                     {featureItems.map((feature, index) => (
-                        <div key={index} className="feature-card-nebula flex flex-col items-center text-center h-full"> {/* Added h-full */}
+                        <div key={index} className="feature-card-nebula flex flex-col items-center text-center h-full">
                             <div className={`p-4 rounded-full bg-opacity-10 flex-shrink-0 mb-6 shadow-inner ${
-                                index === 0 ? 'bg-nebula-primary border border-nebula-primary/30' : index === 1 ? 'bg-nebula-secondary border border-nebula-secondary/30' : 'bg-nebula-accent border border-nebula-accent/30'
+                                index === 0 ? 'bg-nebula-primary border border-nebula-primary/30' : 
+                                index === 1 ? 'bg-nebula-secondary border border-nebula-secondary/30' : 
+                                'bg-nebula-accent border border-nebula-accent/30'
                             }`}>
                                 <feature.icon className={`h-10 w-10 ${
-                                    index === 0 ? 'text-nebula-primary' : index === 1 ? 'text-nebula-secondary' : 'text-nebula-accent'
+                                    index === 0 ? 'text-nebula-primary' : 
+                                    index === 1 ? 'text-nebula-secondary' : 
+                                    'text-nebula-accent'
                                 }`} />
                             </div>
                             <h3 className="text-2xl font-heading mb-3 text-nebula-foreground">{feature.title}</h3>
                             <p className="text-nebula-muted-foreground text-md flex-grow">{feature.description}</p>
                         </div>
                     ))}
-                     {/* Performance Metrics Card on the right of features */}
-                    <div className="lg:col-span-2 bg-nebula-card-bg/80 border border-nebula-border/40 rounded-xl shadow-xl p-6 md:p-8 glow-border-effect-primary flex flex-col mt-10 lg:mt-0"> {/* Ensure this spans two columns on larger screens or adjust grid above */}
+                     {/* Performance Metrics Card */}
+                    <div className="lg:col-span-2 bg-nebula-card-bg/80 border border-nebula-border/40 rounded-xl shadow-xl p-6 md:p-8 glow-border-effect-primary flex flex-col mt-10 lg:mt-0">
                         <h3 className="text-2xl font-heading mb-8 text-center md:text-left text-nebula-primary glow-text-primary">Performance Metrics</h3>
                         <div className="space-y-5 flex-grow">
                             {performanceMetrics.map((metric) => (
@@ -408,7 +412,7 @@ export default function Home() {
                                 {barHeights.map((height, i) => (
                                     <div 
                                         key={i} 
-                                        className="w-2 md:w-3 bg-nebula-primary rounded-t transition-all duration-300 ease-out hover:opacity-80" 
+                                        className="w-3 md:w-4 bg-nebula-primary rounded-t transition-all duration-300 ease-out hover:opacity-80" 
                                         style={{ height: `${height}%` }}
                                     ></div>
                                 ))}
