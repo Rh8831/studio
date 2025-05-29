@@ -1,8 +1,6 @@
-// src/app/page.tsx
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { useEffect, useState, useTransition } from 'react';
 import {
   KeyRound,
@@ -15,17 +13,18 @@ import {
   ShieldCheck as LucideShieldCheck,
   Zap as LucideZap,
   Globe as LucideGlobe,
-  ListChecks as LucideListChecks,
+  ListChecks,
   EyeOff,
-  LockKeyhole,
   Rocket,
+  LockKeyhole,
+  SlidersHorizontal,
   ServerIcon,
   Shuffle,
   Gauge,
-  SlidersHorizontal,
-  Menu as MenuIcon,
+  X, // Added X
   Minus,
   Maximize2,
+  Menu as MenuIcon, // Renamed to avoid conflict if Menu is used differently
 } from 'lucide-react';
 
 import { Button as ShadButton } from '@/components/ui/button';
@@ -39,9 +38,9 @@ import { useToast } from '@/hooks/use-toast';
 import { authorizeIpWithCodeAction, getDeviceConfigsAction, type DeviceConfig } from '@/app/actions';
 
 const IP_REGEX = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
-const NUM_BARS = 20; 
-const MIN_BAR_HEIGHT = 20; 
-const MAX_BAR_HEIGHT = 95; 
+const NUM_BARS = 20; // Number of bars for the mock chart
+const MIN_BAR_HEIGHT = 20; // Minimum percentage height
+const MAX_BAR_HEIGHT = 95; // Maximum percentage height
 
 export default function Home() {
     const [detectedIp, setDetectedIp] = useState<string | null>(null);
@@ -60,7 +59,7 @@ export default function Home() {
     const { toast } = useToast();
 
     const [barHeights, setBarHeights] = useState<number[]>(
-        () => Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT)
+      () => Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT)
     );
 
     useEffect(() => {
@@ -99,20 +98,21 @@ export default function Home() {
     }, [toast]);
 
     useEffect(() => {
-        const chartInterval = setInterval(() => {
-            setBarHeights(prevHeights => {
-                let newRandomHeight;
-                const lastBarHeight = prevHeights[prevHeights.length - 1];
-                do {
-                    newRandomHeight = Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT;
-                } while (newRandomHeight === lastBarHeight);
-                
-                return [...prevHeights.slice(1), newRandomHeight];
-            });
-        }, 10000); 
+      const chartInterval = setInterval(() => {
+        setBarHeights(prevHeights => {
+          let newRandomHeight;
+          const lastBarHeight = prevHeights[prevHeights.length - 1];
+          do {
+              newRandomHeight = Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT;
+          } while (newRandomHeight === lastBarHeight); // Ensure new bar is different from the one it's "pushing"
+          
+          return [...prevHeights.slice(1), newRandomHeight];
+        });
+      }, 10000); // Update every 10 seconds
 
-        return () => clearInterval(chartInterval);
+      return () => clearInterval(chartInterval);
     }, []);
+
 
     const handleAuthorizeWithCode = () => {
         setDnsServers(null);
@@ -132,10 +132,7 @@ export default function Home() {
                 if (result.dnsServers && result.dnsServers.length > 0) {
                     setDnsServers(result.dnsServers);
                 } else {
-                    const selectedDevice = deviceConfigs.find(d => d.deviceId === selectedDeviceId);
-                    const deviceName = selectedDevice ? selectedDevice.name : 'selected device';
-                    setDnsServers(null);
-                    // Removed toast for incomplete DNS as success implies DNS should be there or handled by main message
+                     setDnsServers(null); // Explicitly set to null if no DNS servers returned
                 }
                 toast({ title: 'Success!', description: result.message || `IP address ${ipToAuthorize} authorized successfully.` });
             } else {
@@ -167,7 +164,7 @@ export default function Home() {
         <div className="orb orb-2 animate-float" style={{animationDirection: 'reverse', animationDuration: '10s'}}></div>
 
         {/* Hero Section */}
-        <section className="relative bg-nebula-grid-pattern overflow-hidden -mt-16 pt-28 md:pt-40 lg:pt-48 xl:pt-64 pb-12 md:pb-24 lg:pb-32 xl:pb-48">
+        <section className="bg-nebula-grid-pattern relative overflow-hidden -mt-16 pt-28 md:pt-40 lg:pt-48 xl:pt-64 pb-12 md:pb-24 lg:pb-32 xl:pb-48">
           <div className="container mx-auto px-6 relative z-10">
             <div className="grid lg:grid-cols-2 gap-12 items-center">
               {/* Left Side: Text Content & CTAs */}
