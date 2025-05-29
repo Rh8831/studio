@@ -11,18 +11,21 @@ import {
   Loader2,
   Info,
   ArrowRight,
-  CheckCircle as LucideCheckCircle, // Renamed to avoid conflict
-  ShieldCheck as LucideShieldCheck, // Renamed
-  Zap as LucideZap, // Renamed
-  Globe as LucideGlobe, // Renamed
-  ListChecks as LucideListChecks, // Renamed
-  Rocket,
-  LockKeyhole,
+  CheckCircle as LucideCheckCircle,
+  ShieldCheck as LucideShieldCheck,
+  Zap as LucideZap,
+  Globe as LucideGlobe,
+  ListChecks as LucideListChecks,
   EyeOff,
+  LockKeyhole,
+  Rocket,
   ServerIcon,
   Shuffle,
   Gauge,
-  Menu as MenuIcon, // For mobile nav toggle in your navigation.tsx
+  SlidersHorizontal,
+  Menu as MenuIcon,
+  Minus,
+  Maximize2,
 } from 'lucide-react';
 
 import { Button as ShadButton } from '@/components/ui/button';
@@ -36,10 +39,9 @@ import { useToast } from '@/hooks/use-toast';
 import { authorizeIpWithCodeAction, getDeviceConfigsAction, type DeviceConfig } from '@/app/actions';
 
 const IP_REGEX = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
-const NUM_BARS = 20; // Number of bars to display in the chart
-const MIN_BAR_HEIGHT = 20; // Minimum height percentage for bars
-const MAX_BAR_HEIGHT = 95; // Maximum height percentage for bars
-
+const NUM_BARS = 20; 
+const MIN_BAR_HEIGHT = 20; 
+const MAX_BAR_HEIGHT = 95; 
 
 export default function Home() {
     const [detectedIp, setDetectedIp] = useState<string | null>(null);
@@ -103,11 +105,11 @@ export default function Home() {
                 const lastBarHeight = prevHeights[prevHeights.length - 1];
                 do {
                     newRandomHeight = Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT;
-                } while (newRandomHeight === lastBarHeight); // Ensure new bar is not same height as the one it's 'pushing'
+                } while (newRandomHeight === lastBarHeight);
                 
                 return [...prevHeights.slice(1), newRandomHeight];
             });
-        }, 10000); // Update every 10 seconds
+        }, 10000); 
 
         return () => clearInterval(chartInterval);
     }, []);
@@ -133,7 +135,7 @@ export default function Home() {
                     const selectedDevice = deviceConfigs.find(d => d.deviceId === selectedDeviceId);
                     const deviceName = selectedDevice ? selectedDevice.name : 'selected device';
                     setDnsServers(null);
-                    toast({ title: 'Success', description: `${result.message || `IP ${ipToAuthorize} authorized for ${deviceName}`}. DNS server info for this profile might be incomplete.`, variant: 'default' });
+                    // Removed toast for incomplete DNS as success implies DNS should be there or handled by main message
                 }
                 toast({ title: 'Success!', description: result.message || `IP address ${ipToAuthorize} authorized successfully.` });
             } else {
@@ -191,9 +193,9 @@ export default function Home() {
               {/* Right Side: ControlD Manager Panel Visual */}
               <div className="bg-nebula-card-bg/80 backdrop-blur-sm border border-nebula-border/50 rounded-2xl p-6 md:p-8 shadow-xl glow-border-effect-secondary relative">
                 <div className="absolute top-4 left-4 flex space-x-2">
-                  <span className="h-3 w-3 bg-red-500 rounded-full"></span>
-                  <span className="h-3 w-3 bg-yellow-400 rounded-full"></span>
-                  <span className="h-3 w-3 bg-green-500 rounded-full"></span>
+                  <span className="h-3 w-3 bg-red-500 rounded-full flex items-center justify-center"><X className="h-2 w-2 text-black/60"/></span>
+                  <span className="h-3 w-3 bg-yellow-400 rounded-full flex items-center justify-center"><Minus className="h-2 w-2 text-black/60"/></span>
+                  <span className="h-3 w-3 bg-green-500 rounded-full flex items-center justify-center"><Maximize2 className="h-2 w-2 text-black/60"/></span>
                 </div>
                 <p className="text-xs text-nebula-muted-foreground text-right mb-4 mt-1">ControlD Manager Panel</p>
                 
@@ -326,55 +328,62 @@ export default function Home() {
         </section>
 
         {/* "Why Choose Us?" / Features Section */}
-        <section id="features" className="py-20 md:py-24 relative z-10">
+        <section id="features" className="py-20 md:py-24 bg-nebula-bg/90 relative z-10">
             <div className="container mx-auto px-6">
                 <div className="text-center mb-16">
-                    <h2 className="text-4xl md:text-5xl font-heading mb-4 glow-text-primary">Why Choose <span className="text-nebula-secondary">ControlD Manager?</span></h2>
+                    <h2 className="text-4xl md:text-5xl font-heading mb-4 text-nebula-foreground glow-text-primary">
+                        Why Choose <span className="text-nebula-secondary">ControlD Manager?</span>
+                    </h2>
                     <p className="text-nebula-muted-foreground max-w-2xl mx-auto text-lg">
                         Combining cutting-edge technology with user-friendly features for unparalleled IP authorization control.
                     </p>
                 </div>
                 
-                <div className="grid md:grid-cols-2 lg:grid-cols-2 gap-10 items-stretch"> 
+                <div className="grid md:grid-cols-2 gap-10 lg:gap-16 items-start">
+                  {/* Left Column for textual features */}
+                  <div className="space-y-10">
                     {featureItems.map((feature, index) => (
-                        <div key={index} className="feature-card-nebula flex flex-col items-center text-center h-full">
-                            <div className={`p-4 rounded-full bg-opacity-10 flex-shrink-0 mb-6 shadow-inner ${
-                                index === 0 ? 'bg-nebula-primary border border-nebula-primary/30' : 
-                                index === 1 ? 'bg-nebula-secondary border border-nebula-secondary/30' : 
-                                'bg-nebula-accent border border-nebula-accent/30'
-                            }`}>
-                                <feature.icon className={`h-10 w-10 ${
-                                    index === 0 ? 'text-nebula-primary' : 
-                                    index === 1 ? 'text-nebula-secondary' : 
-                                    'text-nebula-accent'
-                                }`} />
-                            </div>
-                            <h3 className="text-2xl font-heading mb-3 text-nebula-foreground">{feature.title}</h3>
-                            <p className="text-nebula-muted-foreground text-md flex-grow">{feature.description}</p>
+                      <div key={index} className="flex items-start gap-4">
+                        <feature.icon className={`h-10 w-10 flex-shrink-0 ${
+                          index % 3 === 0 ? 'text-nebula-primary' : 
+                          index % 3 === 1 ? 'text-nebula-secondary' : 
+                          'text-nebula-accent'
+                        }`} />
+                        <div>
+                          <h3 className="text-2xl font-heading mb-2 text-nebula-foreground">{feature.title}</h3>
+                          <p className="text-nebula-muted-foreground text-md">{feature.description}</p>
                         </div>
+                      </div>
                     ))}
-                     {/* Performance Metrics Card */}
-                    <div className="lg:col-span-2 bg-nebula-card-bg/80 border border-nebula-border/40 rounded-xl shadow-xl p-6 md:p-8 glow-border-effect-primary flex flex-col mt-10 lg:mt-0">
-                        <h3 className="text-2xl font-heading mb-8 text-center md:text-left text-nebula-primary glow-text-primary">Performance Metrics</h3>
-                        <div className="space-y-5 flex-grow">
-                            {performanceMetrics.map((metric) => (
-                                <div key={metric.label}>
-                                    <div className="flex justify-between items-center text-md mb-1.5">
-                                        <span className="text-nebula-muted-foreground">{metric.label}</span>
-                                        <span className={`font-semibold ${metric.valueColorClass}`}>{metric.value}</span>
-                                    </div>
-                                    <div className={`w-full bg-nebula-bg h-2.5 rounded-full overflow-hidden border border-nebula-border/20`}>
-                                        <div className={`${metric.colorClass} h-full rounded-full`} style={{ width: '100%' }}></div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+                  </div>
+
+                  {/* Right Column for Performance Metrics Card */}
+                  <div> 
+                    <Card className="bg-nebula-card-bg/80 border border-nebula-border/40 rounded-xl shadow-xl p-6 md:p-8 glow-border-effect-primary flex flex-col h-full">
+                      <CardHeader className="p-0 mb-6 md:mb-8 text-center md:text-left">
+                        <CardTitle className="text-2xl font-heading text-nebula-primary glow-text-primary">Performance Snapshot</CardTitle>
+                      </CardHeader>
+                      <CardContent className="p-0 space-y-5 flex-grow">
+                        {performanceMetrics.map((metric) => (
+                          <div key={metric.label}>
+                            <div className="flex justify-between items-center text-md mb-1.5">
+                              <span className="text-nebula-muted-foreground">{metric.label}</span>
+                              <span className={`font-semibold ${metric.valueColorClass}`}>{metric.value}</span>
+                            </div>
+                            <div className={`w-full bg-nebula-bg h-2.5 rounded-full overflow-hidden border border-nebula-border/20`}>
+                              <div className={`${metric.colorClass} h-full rounded-full`} style={{ width: '100%' }}></div>
+                            </div>
+                          </div>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  </div>
                 </div>
             </div>
         </section>
 
-        {/* Uptime & Global Response Times Section */}
+
+        {/* Reliability & Uptime Section */}
         <section className="py-16 md:py-24 bg-nebula-bg relative z-10"> 
             <div className="container mx-auto px-6">
                 <div className="flex flex-col lg:flex-row items-center gap-12 lg:gap-16">
@@ -417,7 +426,7 @@ export default function Home() {
                                 {barHeights.map((height, i) => (
                                     <div 
                                         key={i} 
-                                        className="w-3 md:w-4 bg-nebula-primary rounded-t"
+                                        className="w-3 md:w-4 bg-nebula-primary rounded-t" // Removed transition-all
                                         style={{ height: `${height}%` }}
                                     ></div>
                                 ))}
