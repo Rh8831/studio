@@ -16,6 +16,7 @@
     --nebula-foreground-hsl: 220 25% 92%; /* #e3e5f2 - Bright, slightly off-white/lavender */
     --nebula-muted-foreground-hsl: 220 15% 65%; /* #989ead - Softer Gray/Lavender */
     --nebula-border-hsl: 190 80% 45%; /* Primary color for borders, opacity applied via hsla */
+    --nebula-grid-lines-hsl: 220 30% 12%; /* #121520 - Subtle dark blue for grid lines */
 
     /* Default ShadCN vars map to Nebula Dark. ThemeProvider will toggle these if a light theme is defined */
     --background: var(--nebula-bg-hsl);
@@ -86,7 +87,7 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: theme('fontFamily.sans'); 
+    font-family: theme('fontFamily.sans');
     overflow-x: hidden;
   }
   h1, h2, h3, h4, h5, h6 {
@@ -111,7 +112,7 @@
 
   .glow-border-effect-primary {
     box-shadow: 0 0 15px hsla(var(--nebula-primary-hsl), 0.4), 0 0 5px hsla(var(--nebula-primary-hsl), 0.2) inset;
-    border-color: hsla(var(--nebula-primary-hsl), 0.5) !important; 
+    border-color: hsla(var(--nebula-primary-hsl), 0.5) !important;
   }
    .glow-border-effect-secondary {
     box-shadow: 0 0 15px hsla(var(--nebula-secondary-hsl), 0.4), 0 0 5px hsla(var(--nebula-secondary-hsl), 0.2) inset;
@@ -119,11 +120,10 @@
   }
 
   .bg-nebula-grid-pattern {
-    background-image: 
-      linear-gradient(hsla(var(--nebula-border-hsl), 0.05) 1px, transparent 1px),
-      linear-gradient(to right, hsla(var(--nebula-border-hsl), 0.05) 1px, transparent 1px);
-    background-size: 40px 40px; /* Adjust grid size */
-    /* background-color is removed from here, will be inherited or set by element it's applied to */
+    background-image:
+      linear-gradient(hsl(var(--nebula-grid-lines-hsl)) 1px, transparent 1px),
+      linear-gradient(to right, hsl(var(--nebula-grid-lines-hsl)) 1px, transparent 1px);
+    background-size: 40px 40px;
   }
 
   .hero-background-fade {
@@ -135,7 +135,7 @@
       hsla(var(--background), 0) 100%   /* Fully transparent at bottom of hero */
     );
   }
-  
+
   /* Button Styles to match the image */
   .btn-nebula-primary {
     @apply px-8 py-3 rounded-full font-bold text-lg transition-all duration-300 ease-in-out;
@@ -161,7 +161,7 @@
   /* Input Style used for specific inputs in the app */
   .input-nebula {
     @apply w-full px-4 py-3 rounded-lg text-nebula-foreground focus:outline-none;
-    background: hsl(var(--nebula-input-bg-hsl)); 
+    background: hsl(var(--nebula-input-bg-hsl));
     border: 1px solid hsla(var(--nebula-border-hsl), 0.6); /* Increased opacity */
   }
   .input-nebula::placeholder {
@@ -179,13 +179,13 @@
   }
 
   /* Content (Dropdown) styling */
-  [data-radix-popper-content-wrapper] .radix-select-content { 
-      background-color: hsl(var(--nebula-card-bg-hsl)) !important; 
-      border: 1px solid hsl(var(--nebula-primary-hsl)) !important; 
+  [data-radix-popper-content-wrapper] .radix-select-content {
+      background-color: hsl(var(--nebula-card-bg-hsl)) !important;
+      border: 1px solid hsl(var(--nebula-primary-hsl)) !important;
       color: hsl(var(--nebula-foreground-hsl)) !important;
-      @apply rounded-lg shadow-xl z-50; 
+      @apply rounded-lg shadow-xl z-50;
     }
-  [data-radix-popper-content-wrapper] .radix-select-item { 
+  [data-radix-popper-content-wrapper] .radix-select-item {
       @apply text-base hover:bg-nebula-primary/20 focus:bg-nebula-primary/30 rounded-md transition-colors duration-150;
       color: hsl(var(--nebula-foreground-hsl)) !important;
     }
@@ -210,13 +210,13 @@
 
 
   .alert-nebula-success {
-    @apply bg-green-800/30 border-green-500/70 text-green-300 p-4 rounded-md; 
+    @apply bg-green-800/30 border-green-500/70 text-green-300 p-4 rounded-md;
   }
   .alert-nebula-success .alert-title-nebula { @apply text-lg text-green-200 font-semibold; }
   .alert-nebula-success .alert-description-nebula { @apply text-base; }
-  
+
   .alert-nebula-warning {
-     @apply bg-yellow-700/30 border-yellow-500/70 text-yellow-300 p-4 rounded-md; 
+     @apply bg-yellow-700/30 border-yellow-500/70 text-yellow-300 p-4 rounded-md;
   }
   .alert-nebula-warning .alert-title-nebula { @apply text-lg text-yellow-200 font-semibold; }
   .alert-nebula-warning .alert-description-nebula { @apply text-base; }
@@ -231,3 +231,5 @@
     border-color: hsla(var(--nebula-primary-hsl), 0.5);
   }
 }
+
+    
