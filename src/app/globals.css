@@ -92,6 +92,13 @@
   }
 }
 
+.gradient-text {
+  background: linear-gradient(90deg, #00F0FF 0%, #7a60ff 30%, #ff5afc 65%, #ff0000 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent; /* For better browser compatibility */
+}
 @layer utilities {
   .glow-text-primary {
     text-shadow: 0 0 8px hsla(var(--nebula-primary-hsl), 0.7), 0 0 12px hsla(var(--nebula-primary-hsl), 0.5);
@@ -120,7 +127,7 @@
   /* Button Styles to match the image */
   .btn-nebula-primary {
     @apply px-8 py-3 rounded-full font-bold text-lg transition-all duration-300 ease-in-out;
-    background: linear-gradient(45deg, hsl(var(--nebula-primary-hsl)), hsl(var(--nebula-secondary-hsl)));
+    background: linear-gradient(to right, #00F7FF, #FF00FA);
     color: hsl(var(--nebula-bg-hsl)); /* Dark text for contrast */
   }
   .btn-nebula-primary:hover {

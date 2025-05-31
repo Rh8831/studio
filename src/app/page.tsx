@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -21,10 +22,10 @@ import {
   ServerIcon,
   Shuffle,
   Gauge,
-  X, // Added X
+  X,
   Minus,
   Maximize2,
-  Menu as MenuIcon, // Renamed to avoid conflict if Menu is used differently
+  Menu as MenuIcon,
 } from 'lucide-react';
 
 import { Button as ShadButton } from '@/components/ui/button';
@@ -50,7 +51,7 @@ export default function Home() {
     const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
     const [deviceConfigs, setDeviceConfigs] = useState<DeviceConfig[]>([]);
     const [loadingDevices, setLoadingDevices] = useState(true);
-    const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
+    const [currentYear, setCurrentYear] = useState<number | null>(null); // Initialize as null
 
     const [isAuthorizing, startAuthorizeTransition] = useTransition();
     const [dnsServers, setDnsServers] = useState<string[] | null>(null);
@@ -58,16 +59,23 @@ export default function Home() {
     const [authorizationMessage, setAuthorizationMessage] = useState<string | null>(null);
     const { toast } = useToast();
 
-    const [barHeights, setBarHeights] = useState<number[]>(
-      () => Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT)
-    );
+    const [barHeights, setBarHeights] = useState<number[]>([]); // Initialize empty
 
+    // Effect for client-side only initializations and data fetching
     useEffect(() => {
+        // Set current year on client
         setCurrentYear(new Date().getFullYear());
 
-        const fetchInitialData = async () => {
-            setIpLoading(true);
-            setLoadingDevices(true);
+        // Set initial bar heights on client
+        setBarHeights(
+            Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT)
+        );
+
+        // Fetch IP and device configurations
+        const fetchIpAndDevices = async () => {
+            setIpLoading(true); // Already true by default, but explicit
+            setLoadingDevices(true); // Already true by default
+
             try {
                 const ipResponse = await fetch('https://api.ipify.org?format=json');
                 if (!ipResponse.ok) throw new Error('IP detection failed');
@@ -94,24 +102,35 @@ export default function Home() {
                 setLoadingDevices(false);
             }
         };
-        fetchInitialData();
-    }, [toast]);
+        fetchIpAndDevices();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []); // Empty dependency array: runs once on client mount
 
+    // Effect for bar animation
     useEffect(() => {
-      const chartInterval = setInterval(() => {
-        setBarHeights(prevHeights => {
-          let newRandomHeight;
-          const lastBarHeight = prevHeights[prevHeights.length - 1];
-          do {
-              newRandomHeight = Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT;
-          } while (newRandomHeight === lastBarHeight); // Ensure new bar is different from the one it's "pushing"
-          
-          return [...prevHeights.slice(1), newRandomHeight];
-        });
-      }, 10000); // Update every 10 seconds
+        if (barHeights.length === 0) {
+          return; // Wait for initial barHeights to be populated by the other useEffect
+        }
 
-      return () => clearInterval(chartInterval);
-    }, []);
+        const intervalId = setInterval(() => {
+          setBarHeights((prevHeights) => {
+            if (prevHeights.length === 0) return []; 
+
+            let newRandomHeight;
+            const lastBarHeight = prevHeights[prevHeights.length - 1];
+            do {
+              newRandomHeight =
+                Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) +
+                MIN_BAR_HEIGHT;
+            // Ensure new height is different only if there are existing bars to compare against
+            } while (prevHeights.length > 0 && newRandomHeight === lastBarHeight);
+
+            return [...prevHeights.slice(1), newRandomHeight];
+          });
+        }, 10000); // Update every 10 seconds
+
+        return () => clearInterval(intervalId);
+      }, [barHeights.length]); // Re-run if the number of bars changes (primarily for initialization)
 
 
     const handleAuthorizeWithCode = () => {
@@ -132,7 +151,7 @@ export default function Home() {
                 if (result.dnsServers && result.dnsServers.length > 0) {
                     setDnsServers(result.dnsServers);
                 } else {
-                     setDnsServers(null); // Explicitly set to null if no DNS servers returned
+                     setDnsServers(null);
                 }
                 toast({ title: 'Success!', description: result.message || `IP address ${ipToAuthorize} authorized successfully.` });
             } else {
@@ -170,7 +189,7 @@ export default function Home() {
               {/* Left Side: Text Content & CTAs */}
               <div className="text-center lg:text-left">
                 <h1 className="text-5xl md:text-6xl lg:text-7xl font-heading mb-8">
-                  <span className="block text-nebula-primary glow-text-primary">Revolutionize</span>
+                  <span className="block text-nebula-primary glow-text-primary gradient-text">Revolutionize</span>
                   <span className="block text-nebula-foreground">Your Internet</span>
                   <span className="block text-nebula-foreground">Experience</span>
                 </h1>
@@ -420,10 +439,10 @@ export default function Home() {
                                 <span className="text-nebula-primary text-sm font-medium">Near Real-time</span>
                             </div>
                             <div className="h-64 bg-nebula-bg/50 rounded-lg px-4 sm:px-6 py-4 mb-6 flex items-end space-x-1 md:space-x-2 justify-start">
-                                {barHeights.map((height, i) => (
+                                {barHeights && barHeights.map((height, i) => ( // Check if barHeights is not null/empty
                                     <div 
                                         key={i} 
-                                        className="w-3 md:w-4 bg-nebula-primary rounded-t" // Removed transition-all
+                                        className="w-3 md:w-4 bg-nebula-primary rounded-t"
                                         style={{ height: `${height}%` }}
                                     ></div>
                                 ))}
@@ -454,9 +473,11 @@ export default function Home() {
         {/* Simplified Footer */}
         <footer className="bg-nebula-bg py-10 border-t border-nebula-border/20 relative z-10">
             <div className="container mx-auto px-6 text-center">
-                <p className="text-nebula-muted-foreground text-sm">
-                    &copy; {currentYear} ControlD Manager. All rights reserved.
-                </p>
+                {currentYear !== null && ( // Only render if currentYear is set
+                    <p className="text-nebula-muted-foreground text-sm">
+                        &copy; {currentYear} ControlD Manager. All rights reserved.
+                    </p>
+                )}
                  <p className="text-xs text-nebula-muted-foreground/50 mt-1">
                     This site provides a management interface for ControlD services. Not affiliated with Control D.
                 </p>
@@ -465,3 +486,5 @@ export default function Home() {
     </div>
   );
 }
+
+    
