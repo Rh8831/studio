@@ -32,7 +32,7 @@ export default function RootLayout({
       <body className={`${inter.variable} ${rajdhani.variable} font-sans antialiased flex flex-col min-h-screen`}>
         <ThemeProvider
           attribute="class"
-          defaultTheme="dark" // Default to Nebula dark theme
+          defaultTheme="dark" // Ensure dark theme is default
           enableSystem
           disableTransitionOnChange
         >

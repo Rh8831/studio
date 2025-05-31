@@ -35,7 +35,7 @@ export function Navigation() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-nebula-border/30 bg-nebula-bg/90 backdrop-blur-md supports-[backdrop-filter]:bg-nebula-bg/80">
-      <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-6">
+      <div className="container mx-auto flex h-16 items-center px-4 md:px-6">
         <Link href="/" className="flex items-center gap-2 text-nebula-foreground">
           <ShieldCheck className="h-7 w-7 text-nebula-primary glow-text-primary" />
           <span className="text-2xl font-heading">
@@ -44,7 +44,7 @@ export function Navigation() {
           </span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+        <nav className="hidden md:flex flex-1 items-center justify-center gap-6 text-sm font-medium">
           {navLinks.map((link) => {
             const isActive = (pathname === link.href) || (link.href.includes('#') && (pathname + currentHash === link.href));
             return (
