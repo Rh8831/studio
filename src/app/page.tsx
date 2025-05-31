@@ -62,8 +62,8 @@ export default function Home() {
     const [barHeights, setBarHeights] = useState<number[]>([]);
 
     useEffect(() => {
+        // Client-side only initializations
         setCurrentYear(new Date().getFullYear());
-
         setBarHeights(
             Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT)
         );
@@ -338,7 +338,7 @@ export default function Home() {
         </section>
 
         {/* "Why Choose Us?" / Features Section */}
-        <section id="features" className="py-20 md:py-24 bg-nebula-bg/90 relative z-10">
+        <section id="features" className="py-20 md:py-24 relative z-10">
             <div className="container mx-auto px-6">
                 <div className="text-center mb-16">
                     <h2 className="text-4xl md:text-5xl font-heading mb-4 text-nebula-foreground glow-text-primary">
@@ -351,9 +351,9 @@ export default function Home() {
                 
                 <div className="grid md:grid-cols-2 gap-10 lg:gap-16 items-start">
                   {/* Left Column for textual features */}
-                  <div className="space-y-10">
+                  <div className="space-y-12">
                     {featureItems.map((feature, index) => (
-                      <div key={index} className="flex items-start gap-4">
+                      <div key={index} className="flex items-start gap-6">
                          <feature.icon className={`h-10 w-10 flex-shrink-0 ${
                             index % 3 === 0 ? 'text-nebula-primary' : 
                             index % 3 === 1 ? 'text-nebula-secondary' : 
@@ -394,7 +394,7 @@ export default function Home() {
 
 
         {/* Reliability & Uptime Section */}
-        <section className="py-16 md:py-24 bg-nebula-bg relative z-10"> 
+        <section className="py-16 md:py-24 relative z-10"> 
             <div className="container mx-auto px-6">
                 <div className="flex flex-col lg:flex-row items-center gap-12 lg:gap-16">
                     <div className="lg:w-1/2 text-center lg:text-left">
@@ -480,3 +480,4 @@ export default function Home() {
     </div>
   );
 }
+
