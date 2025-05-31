@@ -12,14 +12,13 @@ import { useEffect, useState } from 'react';
 export function Navigation() {
   const pathname = usePathname();
   const [currentHash, setCurrentHash] = useState('');
-  const [year, setYear] = useState(new Date().getFullYear()); // Initial value for SSR
+  const [year, setYear] = useState(new Date().getFullYear()); 
 
   useEffect(() => {
-    // This effect runs only on the client after hydration
     const updateHash = () => setCurrentHash(window.location.hash);
-    updateHash(); // Set initial hash
+    updateHash(); 
 
-    setYear(new Date().getFullYear()); // Update year on client to avoid mismatch
+    setYear(new Date().getFullYear()); 
 
     window.addEventListener('hashchange', updateHash);
     return () => {
@@ -35,16 +34,18 @@ export function Navigation() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-nebula-border/30 bg-nebula-bg/90 backdrop-blur-md supports-[backdrop-filter]:bg-nebula-bg/80">
-      <div className="container mx-auto flex h-16 items-center px-4 md:px-6">
+      <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-6 relative"> {/* Added justify-between and relative */}
+        {/* Logo Area */}
         <Link href="/" className="flex items-center gap-2 text-nebula-foreground">
-          <ShieldCheck className="h-7 w-7 text-nebula-primary glow-text-primary" />
-          <span className="text-2xl font-heading">
-            <span className="glow-text-primary">ControlD</span>
-            <span className="text-nebula-secondary glow-text-secondary">Manager</span>
+          <ShieldCheck className="h-7 w-7 text-nebula-primary" /> {/* Icon remains primary */}
+          <span className="text-2xl font-heading text-nebula-foreground"> {/* Text uses foreground */}
+            <span>ControlD</span>
+            <span className="ml-1">Manager</span>
           </span>
         </Link>
 
-        <nav className="hidden md:flex flex-1 items-center justify-center gap-6 text-sm font-medium">
+        {/* Centered Navigation Links for Desktop */}
+        <nav className="hidden md:flex absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2 items-center gap-6 text-sm font-medium">
           {navLinks.map((link) => {
             const isActive = (pathname === link.href) || (link.href.includes('#') && (pathname + currentHash === link.href));
             return (
@@ -59,6 +60,7 @@ export function Navigation() {
           })}
         </nav>
         
+        {/* Right Side Controls: Mode Toggle & Mobile Menu */}
         <div className="flex items-center gap-2">
           <ModeToggle />
           <div className="md:hidden">
