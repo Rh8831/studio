@@ -8,6 +8,7 @@
     /* Nebula Dark Theme - Based on provided image */
     --nebula-bg-hsl: 220 40% 6%; /* #080c14 - Very dark desaturated blue */
     --nebula-card-bg-hsl: 220 35% 10%; /* #0f131e - Slightly lighter for cards/modules */
+    --nebula-input-bg-hsl: 220 30% 14%; /* For inputs, e.g., #181b28 - distinct from card */
     --nebula-primary-hsl: 190 100% 50%; /* #00f0ff - Bright Cyan/Blue */
     --nebula-secondary-hsl: 290 100% 65%; /* #ff1aff - Magenta/Pink (adjusted lightness) */
     --nebula-accent-hsl: 265 70% 55%;   /* #8a2be2 - Purple (general accent) */
@@ -42,7 +43,7 @@
     --destructive-foreground: 0 0% 98%;
 
     --border: hsla(var(--nebula-border-hsl), 0.25); /* Subtle border based on primary */
-    --input: hsla(var(--nebula-border-hsl), 0.3); /* Input border based on primary */
+    --input: hsla(var(--nebula-border-hsl), 0.3); /* Input border based on primary - THIS IS SHADCN'S DEFAULT, not input-nebula */
     --ring: var(--nebula-primary-hsl); /* Focus ring */
 
     --chart-1: var(--nebula-primary-hsl);
@@ -60,6 +61,7 @@
     --foreground: var(--nebula-foreground-hsl);
     --card: var(--nebula-card-bg-hsl);
     --card-foreground: var(--nebula-foreground-hsl);
+    --nebula-input-bg-hsl: 220 30% 14%; /* Ensure it's here too */
     --popover: var(--nebula-card-bg-hsl);
     --popover-foreground: var(--nebula-foreground-hsl);
     --primary: var(--nebula-primary-hsl);
@@ -73,7 +75,7 @@
     --destructive: 0 70% 50%;
     --destructive-foreground: 0 0% 98%;
     --border: hsla(var(--nebula-border-hsl), 0.25);
-    --input: hsla(var(--nebula-border-hsl), 0.3);
+    --input: hsla(var(--nebula-border-hsl), 0.3); /* SHADCN's default input border */
     --ring: var(--nebula-primary-hsl);
   }
 }
@@ -146,11 +148,11 @@
     @apply shadow-glow-primary scale-105;
   }
 
-  /* Input Style to match the image's "Control Panel" inputs (if needed) or generic dark input */
+  /* Input Style used for specific inputs in the app */
   .input-nebula {
     @apply w-full px-4 py-3 rounded-lg text-nebula-foreground focus:outline-none;
-    background: hsla(var(--nebula-card-bg-hsl), 0.7); 
-    border: 1px solid hsla(var(--nebula-border-hsl), 0.4);
+    background: hsl(var(--nebula-input-bg-hsl)); 
+    border: 1px solid hsla(var(--nebula-border-hsl), 0.6); /* Increased opacity */
   }
   .input-nebula::placeholder {
     color: hsl(var(--nebula-muted-foreground), 0.7);
@@ -195,22 +197,19 @@
   }
   .alert-nebula-destructive .alert-title-nebula { @apply text-lg text-red-200 font-semibold; }
   .alert-nebula-destructive .alert-description-nebula { @apply text-base; }
-  /* .alert-nebula-destructive i { @apply text-red-400; } Remove as we use lucide */
 
 
   .alert-nebula-success {
-    @apply bg-green-800/30 border-green-500/70 text-green-300 p-4 rounded-md; /* Darker green */
+    @apply bg-green-800/30 border-green-500/70 text-green-300 p-4 rounded-md; 
   }
   .alert-nebula-success .alert-title-nebula { @apply text-lg text-green-200 font-semibold; }
   .alert-nebula-success .alert-description-nebula { @apply text-base; }
-  /* .alert-nebula-success i { @apply text-green-400; } */
   
   .alert-nebula-warning {
-     @apply bg-yellow-700/30 border-yellow-500/70 text-yellow-300 p-4 rounded-md; /* Darker yellow */
+     @apply bg-yellow-700/30 border-yellow-500/70 text-yellow-300 p-4 rounded-md; 
   }
   .alert-nebula-warning .alert-title-nebula { @apply text-lg text-yellow-200 font-semibold; }
   .alert-nebula-warning .alert-description-nebula { @apply text-base; }
-  /* .alert-nebula-warning i { @apply text-yellow-400; } */
 
   /* Feature Card from original HTML */
    .feature-card-nebula {
@@ -222,3 +221,5 @@
     border-color: hsla(var(--nebula-primary-hsl), 0.5);
   }
 }
+
+    
