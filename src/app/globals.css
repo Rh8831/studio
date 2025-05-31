@@ -129,10 +129,9 @@
   .hero-background-fade {
     background: linear-gradient(
       to bottom,
-      hsl(var(--background)) 10%, /* Solid at the very top of hero */
-      hsla(var(--background), 0.9) 40%, /* Start fading */
-      hsla(var(--background), 0.5) 70%, /* Continue fading */
-      hsla(var(--background), 0) 100%   /* Fully transparent at bottom of hero */
+      hsl(var(--background)) 0%,        /* Solid at the very top */
+      hsla(var(--background), 0.7) 20%, /* Starts fading over the top padding area */
+      hsla(var(--background), 0) 40%    /* Fully transparent by 40% of hero height, revealing grid for main text */
     );
   }
 
