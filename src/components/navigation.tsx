@@ -34,11 +34,11 @@ export function Navigation() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-nebula-border/30 bg-nebula-bg/90 backdrop-blur-md supports-[backdrop-filter]:bg-nebula-bg/80">
-      <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-6 relative"> {/* Added justify-between and relative */}
+      <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-6 relative">
         {/* Logo Area */}
         <Link href="/" className="flex items-center gap-2 text-nebula-foreground">
-          <ShieldCheck className="h-7 w-7 text-nebula-primary" /> {/* Icon remains primary */}
-          <span className="text-2xl font-heading text-nebula-foreground"> {/* Text uses foreground */}
+          <ShieldCheck className="h-7 w-7 text-nebula-primary" />
+          <span className="text-2xl font-heading text-nebula-foreground">
             <span>ControlD</span>
             <span className="ml-1">Manager</span>
           </span>
@@ -73,7 +73,7 @@ export function Navigation() {
                 </SheetTrigger>
                 <SheetContent side="right" className="bg-nebula-card-bg text-nebula-foreground border-l border-nebula-border/50 w-[280px] sm:w-[320px] p-6">
                     <div className="flex flex-col h-full">
-                      <nav className="grid gap-4 text-base font-medium mt-8 flex-grow">
+                      <nav className="flex flex-col items-start gap-4 text-base font-medium mt-8 flex-grow"> {/* Changed from grid to flex flex-col items-start */}
                           {navLinks.map((link) => {
                              const isActive = (pathname === link.href) || (link.href.includes('#') && (pathname + currentHash === link.href));
                             return (
