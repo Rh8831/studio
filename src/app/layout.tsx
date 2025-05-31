@@ -29,15 +29,15 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" dir="ltr" suppressHydrationWarning>
-      <body className={`${inter.variable} ${rajdhani.variable} font-sans antialiased flex flex-col min-h-screen`}>
+      <body className={`${inter.variable} ${rajdhani.variable} font-sans antialiased flex flex-col min-h-screen bg-background bg-nebula-grid-pattern`}>
         <ThemeProvider
           attribute="class"
-          defaultTheme="dark" // Ensure dark theme is default
+          defaultTheme="dark" 
           enableSystem
           disableTransitionOnChange
         >
           <Navigation />
-          <main className="flex-grow"> {/* Removed pt-16, hero will manage its own top spacing */}
+          <main className="flex-grow">
             {children}
           </main>
           <Toaster />

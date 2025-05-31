@@ -39,9 +39,9 @@ import { useToast } from '@/hooks/use-toast';
 import { authorizeIpWithCodeAction, getDeviceConfigsAction, type DeviceConfig } from '@/app/actions';
 
 const IP_REGEX = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
-const NUM_BARS = 20; // Number of bars for the mock chart
-const MIN_BAR_HEIGHT = 20; // Minimum percentage height
-const MAX_BAR_HEIGHT = 95; // Maximum percentage height
+const NUM_BARS = 20; 
+const MIN_BAR_HEIGHT = 20; 
+const MAX_BAR_HEIGHT = 95; 
 
 export default function Home() {
     const [detectedIp, setDetectedIp] = useState<string | null>(null);
@@ -51,7 +51,7 @@ export default function Home() {
     const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
     const [deviceConfigs, setDeviceConfigs] = useState<DeviceConfig[]>([]);
     const [loadingDevices, setLoadingDevices] = useState(true);
-    const [currentYear, setCurrentYear] = useState<number | null>(null); // Initialize as null
+    const [currentYear, setCurrentYear] = useState<number | null>(null);
 
     const [isAuthorizing, startAuthorizeTransition] = useTransition();
     const [dnsServers, setDnsServers] = useState<string[] | null>(null);
@@ -59,22 +59,18 @@ export default function Home() {
     const [authorizationMessage, setAuthorizationMessage] = useState<string | null>(null);
     const { toast } = useToast();
 
-    const [barHeights, setBarHeights] = useState<number[]>([]); // Initialize empty
+    const [barHeights, setBarHeights] = useState<number[]>([]);
 
-    // Effect for client-side only initializations and data fetching
     useEffect(() => {
-        // Set current year on client
         setCurrentYear(new Date().getFullYear());
 
-        // Set initial bar heights on client
         setBarHeights(
             Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT)
         );
 
-        // Fetch IP and device configurations
         const fetchIpAndDevices = async () => {
-            setIpLoading(true); // Already true by default, but explicit
-            setLoadingDevices(true); // Already true by default
+            setIpLoading(true);
+            setLoadingDevices(true);
 
             try {
                 const ipResponse = await fetch('https://api.ipify.org?format=json');
@@ -104,12 +100,11 @@ export default function Home() {
         };
         fetchIpAndDevices();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []); // Empty dependency array: runs once on client mount
+    }, []); 
 
-    // Effect for bar animation
     useEffect(() => {
         if (barHeights.length === 0) {
-          return; // Wait for initial barHeights to be populated by the other useEffect
+          return; 
         }
 
         const intervalId = setInterval(() => {
@@ -122,15 +117,14 @@ export default function Home() {
               newRandomHeight =
                 Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) +
                 MIN_BAR_HEIGHT;
-            // Ensure new height is different only if there are existing bars to compare against
             } while (prevHeights.length > 0 && newRandomHeight === lastBarHeight);
 
             return [...prevHeights.slice(1), newRandomHeight];
           });
-        }, 10000); // Update every 10 seconds
+        }, 10000); 
 
         return () => clearInterval(intervalId);
-      }, [barHeights.length]); // Re-run if the number of bars changes (primarily for initialization)
+      }, [barHeights.length]);
 
 
     const handleAuthorizeWithCode = () => {
@@ -178,12 +172,12 @@ export default function Home() {
     ];
 
   return (
-    <div className="font-sans bg-nebula-bg text-nebula-foreground min-h-screen overflow-x-hidden">
+    <div className="font-sans text-nebula-foreground min-h-screen overflow-x-hidden">
         <div className="orb orb-1 animate-float"></div>
         <div className="orb orb-2 animate-float" style={{animationDirection: 'reverse', animationDuration: '10s'}}></div>
 
         {/* Hero Section */}
-        <section className="bg-nebula-grid-pattern relative overflow-hidden -mt-16 pt-28 md:pt-40 lg:pt-48 xl:pt-64 pb-12 md:pb-24 lg:pb-32 xl:pb-48">
+        <section className="hero-background-fade relative overflow-hidden -mt-16 pt-28 md:pt-40 lg:pt-48 xl:pt-64 pb-12 md:pb-24 lg:pb-32 xl:pb-48">
           <div className="container mx-auto px-6 relative z-10">
             <div className="grid lg:grid-cols-2 gap-12 items-center">
               {/* Left Side: Text Content & CTAs */}
@@ -360,11 +354,11 @@ export default function Home() {
                   <div className="space-y-10">
                     {featureItems.map((feature, index) => (
                       <div key={index} className="flex items-start gap-4">
-                        <feature.icon className={`h-10 w-10 flex-shrink-0 ${
-                          index % 3 === 0 ? 'text-nebula-primary' : 
-                          index % 3 === 1 ? 'text-nebula-secondary' : 
-                          'text-nebula-accent'
-                        }`} />
+                         <feature.icon className={`h-10 w-10 flex-shrink-0 ${
+                            index % 3 === 0 ? 'text-nebula-primary' : 
+                            index % 3 === 1 ? 'text-nebula-secondary' : 
+                            'text-nebula-accent'
+                         }`} />
                         <div>
                           <h3 className="text-2xl font-heading mb-2 text-nebula-foreground">{feature.title}</h3>
                           <p className="text-nebula-muted-foreground text-md">{feature.description}</p>
@@ -439,7 +433,7 @@ export default function Home() {
                                 <span className="text-nebula-primary text-sm font-medium">Near Real-time</span>
                             </div>
                             <div className="h-64 bg-nebula-bg/50 rounded-lg px-4 sm:px-6 py-4 mb-6 flex items-end space-x-1 md:space-x-2 justify-start">
-                                {barHeights && barHeights.map((height, i) => ( // Check if barHeights is not null/empty
+                                {barHeights && barHeights.map((height, i) => ( 
                                     <div 
                                         key={i} 
                                         className="w-3 md:w-4 bg-nebula-primary rounded-t"
@@ -473,7 +467,7 @@ export default function Home() {
         {/* Simplified Footer */}
         <footer className="bg-nebula-bg py-10 border-t border-nebula-border/20 relative z-10">
             <div className="container mx-auto px-6 text-center">
-                {currentYear !== null && ( // Only render if currentYear is set
+                {currentYear !== null && ( 
                     <p className="text-nebula-muted-foreground text-sm">
                         &copy; {currentYear} ControlD Manager. All rights reserved.
                     </p>
@@ -486,5 +480,3 @@ export default function Home() {
     </div>
   );
 }
-
-    

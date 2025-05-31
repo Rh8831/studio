@@ -120,10 +120,20 @@
 
   .bg-nebula-grid-pattern {
     background-image: 
-      linear-gradient(hsl(var(--nebula-border-hsl), 0.05) 1px, transparent 1px),
-      linear-gradient(to right, hsl(var(--nebula-border-hsl), 0.05) 1px, transparent 1px);
+      linear-gradient(hsla(var(--nebula-border-hsl), 0.05) 1px, transparent 1px),
+      linear-gradient(to right, hsla(var(--nebula-border-hsl), 0.05) 1px, transparent 1px);
     background-size: 40px 40px; /* Adjust grid size */
-    background-color: hsl(var(--nebula-bg-hsl)); /* Ensure base background color */
+    /* background-color is removed from here, will be inherited or set by element it's applied to */
+  }
+
+  .hero-background-fade {
+    background: linear-gradient(
+      to bottom,
+      hsl(var(--background)) 10%, /* Solid at the very top of hero */
+      hsla(var(--background), 0.9) 40%, /* Start fading */
+      hsla(var(--background), 0.5) 70%, /* Continue fading */
+      hsla(var(--background), 0) 100%   /* Fully transparent at bottom of hero */
+    );
   }
   
   /* Button Styles to match the image */
@@ -221,5 +231,3 @@
     border-color: hsla(var(--nebula-primary-hsl), 0.5);
   }
 }
-
-    
