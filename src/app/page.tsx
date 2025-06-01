@@ -66,10 +66,13 @@ export default function Home() {
 
     useEffect(() => {
         // Client-side only initializations
-        setCurrentYear(new Date().getFullYear());
-        setBarHeights(
-            Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT)
-        );
+        const initializeClientSideState = () => {
+            setCurrentYear(new Date().getFullYear());
+            setBarHeights(
+                Array(NUM_BARS).fill(0).map(() => Math.floor(Math.random() * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT + 1)) + MIN_BAR_HEIGHT)
+            );
+        };
+        initializeClientSideState();
 
         const fetchIpAndDevices = async () => {
             setIpLoading(true);
@@ -180,7 +183,7 @@ export default function Home() {
         <div className="orb orb-2 animate-float" style={{animationDirection: 'reverse', animationDuration: '10s'}}></div>
 
         {/* Hero Section */}
-        <section className="hero-background-fade relative overflow-hidden -mt-16 pt-28 md:pt-40 lg:pt-48 xl:pt-64 pb-12 md:pb-24 lg:pb-32 xl:pb-48">
+        <section className="hero-background-fade relative overflow-hidden -mt-16 pt-28 md:pt-40 lg:pt-48 xl:pt-64 pb-8 md:pb-10 lg:pb-12 xl:pb-16">
           <div className="container mx-auto px-6 relative z-10">
             <div className="grid lg:grid-cols-2 gap-12 items-center">
               {/* Left Side: Text Content & CTAs */}
@@ -246,13 +249,13 @@ export default function Home() {
         </section>
 
         {/* Activation Section */}
-        <section id="activate" className="py-16 md:py-24 relative z-10">
+        <section id="activate" className="py-12 md:py-16 relative z-10">
             <div className="container mx-auto px-4 md:px-6 max-w-2xl">
                 <div className="flex flex-col items-center justify-center space-y-4 text-center mb-12">
                     <KeyRound className="h-12 w-12 text-nebula-primary glow-text-primary" />
                     <h2 className="text-3xl md:text-4xl font-heading tracking-tight text-white glow-text-primary">Activate Your Service</h2>
                     <p className="max-w-lg text-nebula-muted-foreground md:text-xl">
-                        Enter your access code and the IP address you wish to authorize. Your current IP is {isLoading ? 'detecting...' : (detectedIp ? <span className="text-nebula-primary font-mono">{` ${detectedIp}`}</span> : <span className="text-red-400">'not detected'</span>)}.
+                        Enter your access code and the IP address you wish to authorize. Your current IP is {isLoading ? <><Loader2 className="inline mr-1 h-4 w-4 animate-spin" />detecting...</> : (detectedIp ? <span className="text-nebula-primary font-mono">{` ${detectedIp}`}</span> : <span className="text-red-400">'not detected'</span>)}.
                     </p>
                 </div>
 
@@ -341,7 +344,7 @@ export default function Home() {
         </section>
 
         {/* "Why Choose Us?" / Features Section */}
-        <section id="features" className="py-20 md:py-24 relative z-10">
+        <section id="features" className="py-16 md:py-20 relative z-10">
             <div className="container mx-auto px-6">
                 <div className="text-center mb-16">
                     <h2 className="text-4xl md:text-5xl font-heading mb-4 text-nebula-foreground glow-text-primary">
@@ -397,7 +400,7 @@ export default function Home() {
 
 
         {/* Reliability & Uptime Section */}
-        <section className="py-16 md:py-24 relative z-10">
+        <section className="py-16 md:py-20 relative z-10">
             <div className="container mx-auto px-6">
                 <div className="flex flex-col lg:flex-row items-center gap-12 lg:gap-16">
                     <div className="lg:w-1/2 text-center lg:text-left">
@@ -435,6 +438,7 @@ export default function Home() {
                                 <h3 className="text-xl font-heading text-nebula-foreground">Global Authorization Speed</h3>
                                 <span className="text-nebula-primary text-sm font-medium">Near Real-time</span>
                             </div>
+                            { barHeights.length > 0 ? (
                             <div className="h-64 bg-nebula-bg/50 rounded-lg px-4 sm:px-6 py-4 mb-6 flex items-end space-x-1 md:space-x-2 justify-start">
                                 {barHeights.map((height, i) => (
                                     <div
@@ -444,6 +448,11 @@ export default function Home() {
                                     ></div>
                                 ))}
                             </div>
+                            ) : (
+                                <div className="h-64 bg-nebula-bg/50 rounded-lg px-4 sm:px-6 py-4 mb-6 flex items-center justify-center text-nebula-muted-foreground">
+                                    <Loader2 className="h-8 w-8 animate-spin" />
+                                </div>
+                            )}
                             <div className="grid grid-cols-3 gap-4 text-center">
                                 <div>
                                     <div className="text-2xl font-heading text-nebula-primary">8ms</div>
@@ -469,15 +478,20 @@ export default function Home() {
 
         <footer className="py-12 md:py-16 border-t border-nebula-border/20 relative z-10 bg-background">
           <div className="container mx-auto px-6">
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10 mb-10 text-sm">
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10 text-sm">
               {/* Column 1: About/Brand */}
               <div>
-                <Link href="/" className="flex items-center gap-2 mb-3">
+                <Link href="/" className="flex items-center gap-2 mb-2">
                   <LucideShieldCheck className="h-7 w-7 text-nebula-primary" />
                   <span className="text-xl font-heading text-nebula-foreground">
                     ControlD Manager
                   </span>
                 </Link>
+                {currentYear !== null && (
+                  <p className="text-nebula-muted-foreground text-xs mb-3">
+                    &copy; {currentYear} ControlD Manager by Rh8831. All rights reserved.
+                  </p>
+                )}
                 <p className="text-nebula-muted-foreground">
                   Your personal dashboard for managing ControlD IP authorizations with enhanced speed and security.
                 </p>
@@ -517,21 +531,9 @@ export default function Home() {
                 </ul>
               </div>
             </div>
-
-            {/* Bottom Bar: Copyright and Disclaimer */}
-            <div className="border-t border-nebula-border/10 pt-8 mt-10 text-center">
-              {currentYear !== null && (
-                <p className="text-nebula-muted-foreground text-sm">
-                  &copy; {currentYear} ControlD Manager by Rh8831. All rights reserved.
-                </p>
-              )}
-              <p className="text-xs text-nebula-muted-foreground/70 mt-2">
-                This site is a personal project providing a management interface for ControlD services.
-                <br /> It is not affiliated with, endorsed by, or officially connected to Control D.
-              </p>
-            </div>
           </div>
         </footer>
     </div>
   );
 }
+
