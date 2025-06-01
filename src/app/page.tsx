@@ -487,14 +487,14 @@ export default function Home() {
                     ControlD Manager
                   </span>
                 </Link>
-                {currentYear !== null && (
-                  <p className="text-nebula-muted-foreground text-xs mb-3">
-                    &copy; {currentYear} ControlD Manager by Rh8831. All rights reserved.
-                  </p>
-                )}
-                <p className="text-nebula-muted-foreground">
+                <p className="text-nebula-muted-foreground mb-3">
                   Your personal dashboard for managing ControlD IP authorizations with enhanced speed and security.
                 </p>
+                {currentYear !== null && (
+                  <p className="text-nebula-muted-foreground text-xs">
+                    &copy; {currentYear} ControlD Manager. All rights reserved.
+                  </p>
+                )}
               </div>
 
               {/* Column 2: Quick Links */}
