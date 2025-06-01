@@ -184,7 +184,7 @@ export default function Home() {
 
         {/* Hero Section */}
         <section className="hero-background-fade relative overflow-hidden -mt-16 pt-28 md:pt-40 lg:pt-48 xl:pt-64 pb-8 md:pb-10 lg:pb-12 xl:pb-16">
-          <div className="container mx-auto px-6 relative z-10">
+          <div className="container mx-auto relative z-10">
             <div className="grid lg:grid-cols-2 gap-12 items-center">
               {/* Left Side: Text Content & CTAs */}
               <div className="text-center lg:text-left">
@@ -250,7 +250,7 @@ export default function Home() {
 
         {/* Activation Section */}
         <section id="activate" className="py-12 md:py-16 relative z-10">
-            <div className="container mx-auto px-4 md:px-6 max-w-2xl">
+            <div className="container mx-auto max-w-3xl">
                 <div className="flex flex-col items-center justify-center space-y-4 text-center mb-12">
                     <KeyRound className="h-12 w-12 text-nebula-primary glow-text-primary" />
                     <h2 className="text-3xl md:text-4xl font-heading tracking-tight text-white glow-text-primary">Activate Your Service</h2>
@@ -273,7 +273,7 @@ export default function Home() {
                             <div>
                                 <Label htmlFor="manualIp" className="block font-medium text-sm text-nebula-foreground mb-1">IP to Authorize (Optional)</Label>
                                 <ShadInput id="manualIp" type="text" placeholder={detectedIp ? `Current public IP: ${detectedIp}` : 'Enter IP address'} value={manualIp} onChange={(e) => setManualIp(e.target.value)} className="input-nebula font-mono" disabled={isAuthorizing}/>
-                                <p className="text-xs text-nebula-muted-foreground mt-1">Leave empty to use the detected IP ({isLoading ? '...' : detectedIp || 'None'}).</p>
+                                <p className="text-xs text-nebula-muted-foreground mt-1">Leave empty to use the detected IP ({isLoading ? <Loader2 className="inline h-3 w-3 animate-spin" /> : detectedIp || 'None'}).</p>
                             </div>
                             <div>
                                 <Label htmlFor="deviceSelect" className="block font-medium text-sm text-nebula-foreground mb-1">Select Profile (ISP/Region)</Label>
@@ -345,7 +345,7 @@ export default function Home() {
 
         {/* "Why Choose Us?" / Features Section */}
         <section id="features" className="py-16 md:py-20 relative z-10">
-            <div className="container mx-auto px-6">
+            <div className="container mx-auto">
                 <div className="text-center mb-16">
                     <h2 className="text-4xl md:text-5xl font-heading mb-4 text-nebula-foreground glow-text-primary">
                         Why Choose <span className="text-nebula-secondary">ControlD Manager?</span>
@@ -401,7 +401,7 @@ export default function Home() {
 
         {/* Reliability & Uptime Section */}
         <section className="py-16 md:py-20 relative z-10">
-            <div className="container mx-auto px-6">
+            <div className="container mx-auto">
                 <div className="flex flex-col lg:flex-row items-center gap-12 lg:gap-16">
                     <div className="lg:w-1/2 text-center lg:text-left">
                         <h2 className="text-3xl md:text-4xl font-heading mb-6">
@@ -477,7 +477,7 @@ export default function Home() {
         </section>
 
         <footer className="py-12 md:py-16 border-t border-nebula-border/20 relative z-10 bg-background">
-          <div className="container mx-auto px-6">
+          <div className="container mx-auto">
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10 text-sm">
               {/* Column 1: About/Brand */}
               <div>
@@ -498,7 +498,7 @@ export default function Home() {
               </div>
 
               {/* Column 2: Quick Links */}
-              <div>
+              <div className="lg:ml-16">
                 <h3 className="text-base font-semibold text-nebula-primary mb-4 font-heading">Quick Links</h3>
                 <ul className="space-y-2">
                   <li><Link href="/#activate" className="text-nebula-muted-foreground hover:text-nebula-primary transition-colors">Activate Code</Link></li>
@@ -536,4 +536,3 @@ export default function Home() {
     </div>
   );
 }
-
