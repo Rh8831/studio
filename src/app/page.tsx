@@ -26,6 +26,9 @@ import {
   Minus,
   Maximize2,
   Menu as MenuIcon,
+  Github,
+  Phone,
+  Send,
 } from 'lucide-react';
 
 import { Button as ShadButton } from '@/components/ui/button';
@@ -39,9 +42,9 @@ import { useToast } from '@/hooks/use-toast';
 import { authorizeIpWithCodeAction, getDeviceConfigsAction, type DeviceConfig } from '@/app/actions';
 
 const IP_REGEX = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
-const NUM_BARS = 20; 
-const MIN_BAR_HEIGHT = 20; 
-const MAX_BAR_HEIGHT = 95; 
+const NUM_BARS = 20;
+const MIN_BAR_HEIGHT = 20;
+const MAX_BAR_HEIGHT = 95;
 
 export default function Home() {
     const [detectedIp, setDetectedIp] = useState<string | null>(null);
@@ -100,16 +103,16 @@ export default function Home() {
         };
         fetchIpAndDevices();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []); 
+    }, []);
 
     useEffect(() => {
         if (barHeights.length === 0) {
-          return; 
+          return;
         }
 
         const intervalId = setInterval(() => {
           setBarHeights((prevHeights) => {
-            if (prevHeights.length === 0) return []; 
+            if (prevHeights.length === 0) return [];
 
             let newRandomHeight;
             const lastBarHeight = prevHeights[prevHeights.length - 1];
@@ -121,7 +124,7 @@ export default function Home() {
 
             return [...prevHeights.slice(1), newRandomHeight];
           });
-        }, 10000); 
+        }, 10000);
 
         return () => clearInterval(intervalId);
       }, [barHeights.length]);
@@ -163,7 +166,7 @@ export default function Home() {
       { icon: LockKeyhole, title: "Military-Grade Security", description: "Your IP authorization is managed securely, with API keys handled server-side." },
       { icon: EyeOff, title: "True Privacy", description: "We facilitate your privacy through ControlD's robust features. Your IP, your control." },
     ];
-    
+
     const performanceMetrics = [
         { label: "Speed", value: "Instant", colorClass: "bg-nebula-primary", valueColorClass: "text-nebula-primary" },
         { label: "Security", value: "Enhanced", colorClass: "bg-nebula-secondary", valueColorClass: "text-nebula-secondary" },
@@ -208,7 +211,7 @@ export default function Home() {
                   <span className="h-3 w-3 bg-green-500 rounded-full flex items-center justify-center"><Maximize2 className="h-2 w-2 text-black/60"/></span>
                 </div>
                 <p className="text-xs text-nebula-muted-foreground text-right mb-4 mt-1">ControlD Manager Panel</p>
-                
+
                 <div className="space-y-6">
                   <div className="p-4 bg-black/20 rounded-lg">
                     <div className="flex items-center text-nebula-foreground mb-1">
@@ -228,7 +231,7 @@ export default function Home() {
 
                   <div className="p-4 bg-black/20 rounded-lg">
                     <div className="flex items-center text-nebula-foreground mb-1">
-                      <EyeOff className="text-nebula-accent h-5 w-5 mr-3 shrink-0" /> 
+                      <EyeOff className="text-nebula-accent h-5 w-5 mr-3 shrink-0" />
                       <span className="font-medium">Privacy Level</span>
                     </div>
                     <p className="text-green-400 font-semibold text-lg ml-8">Maximized</p>
@@ -282,7 +285,7 @@ export default function Home() {
                                         <SelectTrigger id="deviceSelect" className="nebula-select-trigger">
                                             <SelectValue placeholder="Select a profile..." />
                                         </SelectTrigger>
-                                        <SelectContent> 
+                                        <SelectContent>
                                             {deviceConfigs.map((device) => (
                                                 <SelectItem key={device.deviceId} value={device.deviceId} className="text-sm">
                                                     {device.name}
@@ -302,12 +305,12 @@ export default function Home() {
                             </ShadButton>
                         </div>
 
-                        {authorizationError && ( 
+                        {authorizationError && (
                             <Alert variant="destructive" className="mt-6 p-4 alert-nebula-destructive">
-                                <XCircle className="h-5 w-5 mr-2" /> 
+                                <XCircle className="h-5 w-5 mr-2" />
                                 <AlertTitle className="alert-title-nebula text-lg">Authorization Failed</AlertTitle>
                                 <AlertDescription className="text-base">{authorizationError}</AlertDescription>
-                            </Alert> 
+                            </Alert>
                         )}
                         {authorizationMessage && !authorizationError && (
                             <Alert variant="default" className="mt-6 p-4 alert-nebula-success">
@@ -324,12 +327,12 @@ export default function Home() {
                                 </AlertDescription>
                             </Alert>
                         )}
-                        {!detectedIp && !isLoading && !manualIp.trim() && ( 
+                        {!detectedIp && !isLoading && !manualIp.trim() && (
                             <Alert variant="warning" className="mt-6 p-4 alert-nebula-warning">
-                                <Info className="h-5 w-5 mr-2" /> 
+                                <Info className="h-5 w-5 mr-2" />
                                 <AlertTitle className="alert-title-nebula text-lg">IP Detection Note</AlertTitle>
                                 <AlertDescription className="text-base">Your IP was not detected. Please enter the desired IP manually.</AlertDescription>
-                            </Alert> 
+                            </Alert>
                         )}
                     </CardContent>
                 </Card>
@@ -348,15 +351,15 @@ export default function Home() {
                         Combining cutting-edge technology with user-friendly features for unparalleled IP authorization control.
                     </p>
                 </div>
-                
+
                 <div className="grid md:grid-cols-2 gap-10 lg:gap-16 items-start">
                   {/* Left Column for textual features */}
                   <div className="space-y-12">
                     {featureItems.map((feature, index) => (
                       <div key={index} className="flex items-start gap-6">
                          <feature.icon className={`h-10 w-10 flex-shrink-0 ${
-                            index % 3 === 0 ? 'text-nebula-primary' : 
-                            index % 3 === 1 ? 'text-nebula-secondary' : 
+                            index % 3 === 0 ? 'text-nebula-primary' :
+                            index % 3 === 1 ? 'text-nebula-secondary' :
                             'text-nebula-accent'
                          }`} />
                         <div>
@@ -368,7 +371,7 @@ export default function Home() {
                   </div>
 
                   {/* Right Column for Performance Metrics Card */}
-                  <div> 
+                  <div>
                     <Card className="bg-nebula-card-bg/80 border border-nebula-border/40 rounded-xl shadow-xl p-6 md:p-8 glow-border-effect-primary flex flex-col h-full">
                       <CardHeader className="p-0 mb-6 md:mb-8 text-center md:text-left">
                         <CardTitle className="text-2xl font-heading text-nebula-primary glow-text-primary">Performance Snapshot</CardTitle>
@@ -394,7 +397,7 @@ export default function Home() {
 
 
         {/* Reliability & Uptime Section */}
-        <section className="py-16 md:py-24 relative z-10"> 
+        <section className="py-16 md:py-24 relative z-10">
             <div className="container mx-auto px-6">
                 <div className="flex flex-col lg:flex-row items-center gap-12 lg:gap-16">
                     <div className="lg:w-1/2 text-center lg:text-left">
@@ -433,9 +436,9 @@ export default function Home() {
                                 <span className="text-nebula-primary text-sm font-medium">Near Real-time</span>
                             </div>
                             <div className="h-64 bg-nebula-bg/50 rounded-lg px-4 sm:px-6 py-4 mb-6 flex items-end space-x-1 md:space-x-2 justify-start">
-                                {barHeights && barHeights.map((height, i) => ( 
-                                    <div 
-                                        key={i} 
+                                {barHeights.map((height, i) => (
+                                    <div
+                                        key={i}
                                         className="w-3 md:w-4 bg-nebula-primary rounded-t"
                                         style={{ height: `${height}%` }}
                                     ></div>
@@ -464,20 +467,71 @@ export default function Home() {
             </div>
         </section>
 
-        {/* Simplified Footer */}
-        <footer className="bg-nebula-bg py-10 border-t border-nebula-border/20 relative z-10">
-            <div className="container mx-auto px-6 text-center">
-                {currentYear !== null && ( 
-                    <p className="text-nebula-muted-foreground text-sm">
-                        &copy; {currentYear} ControlD Manager. All rights reserved.
-                    </p>
-                )}
-                 <p className="text-xs text-nebula-muted-foreground/50 mt-1">
-                    This site provides a management interface for ControlD services. Not affiliated with Control D.
+        <footer className="py-12 md:py-16 border-t border-nebula-border/20 relative z-10">
+          <div className="container mx-auto px-6">
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10 mb-10 text-sm">
+              {/* Column 1: About/Brand */}
+              <div>
+                <Link href="/" className="flex items-center gap-2 mb-3">
+                  <LucideShieldCheck className="h-7 w-7 text-nebula-primary" />
+                  <span className="text-xl font-heading text-nebula-foreground">
+                    ControlD Manager
+                  </span>
+                </Link>
+                <p className="text-nebula-muted-foreground">
+                  Your personal dashboard for managing ControlD IP authorizations with enhanced speed and security.
                 </p>
+              </div>
+
+              {/* Column 2: Quick Links */}
+              <div>
+                <h3 className="text-base font-semibold text-nebula-primary mb-4 font-heading">Quick Links</h3>
+                <ul className="space-y-2">
+                  <li><Link href="/#activate" className="text-nebula-muted-foreground hover:text-nebula-primary transition-colors">Activate Code</Link></li>
+                  <li><Link href="/#features" className="text-nebula-muted-foreground hover:text-nebula-primary transition-colors">Features</Link></li>
+                </ul>
+              </div>
+
+              {/* Column 3: Contact */}
+              <div>
+                <h3 className="text-base font-semibold text-nebula-primary mb-4 font-heading">Connect & Contact</h3>
+                <ul className="space-y-2">
+                  <li>
+                    <a href="https://github.com/Rh8831/" target="_blank" rel="noopener noreferrer" className="flex items-center text-nebula-muted-foreground hover:text-nebula-primary transition-colors">
+                      <Github className="h-5 w-5 mr-2.5 text-nebula-accent" />
+                      <span>GitHub: Rh8831</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a href="tel:+989393139270" className="flex items-center text-nebula-muted-foreground hover:text-nebula-primary transition-colors">
+                      <Phone className="h-5 w-5 mr-2.5 text-nebula-accent" />
+                      <span>+98 939 313 9270</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a href="https://t.me/h1h1h1" target="_blank" rel="noopener noreferrer" className="flex items-center text-nebula-muted-foreground hover:text-nebula-primary transition-colors">
+                      <Send className="h-5 w-5 mr-2.5 text-nebula-accent" />
+                      <span>Telegram: @h1h1h1</span>
+                    </a>
+                  </li>
+                </ul>
+              </div>
             </div>
+
+            {/* Bottom Bar: Copyright and Disclaimer */}
+            <div className="border-t border-nebula-border/10 pt-8 mt-10 text-center">
+              {currentYear !== null && (
+                <p className="text-nebula-muted-foreground text-sm">
+                  &copy; {currentYear} ControlD Manager by Rh8831. All rights reserved.
+                </p>
+              )}
+              <p className="text-xs text-nebula-muted-foreground/70 mt-2">
+                This site is a personal project providing a management interface for ControlD services.
+                <br /> It is not affiliated with, endorsed by, or officially connected to Control D.
+              </p>
+            </div>
+          </div>
         </footer>
     </div>
   );
 }
-
