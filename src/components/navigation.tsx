@@ -33,10 +33,10 @@ export function Navigation() {
   ];
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-nebula-border/30 bg-nebula-bg/90 backdrop-blur-md supports-[backdrop-filter]:bg-nebula-bg/80">
+    <header className="sticky top-0 z-50 w-full border-b border-nebula-border/30 bg-background">
       <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-6 relative">
         {/* Logo Area */}
-        <Link href="/" className="flex items-center gap-2 text-nebula-foreground">
+        <Link href="/" className="flex items-center gap-2">
           <ShieldCheck className="h-7 w-7 text-nebula-primary" />
           <span className="text-2xl font-heading text-nebula-foreground">
             <span>ControlD</span>
@@ -73,7 +73,7 @@ export function Navigation() {
                 </SheetTrigger>
                 <SheetContent side="right" className="bg-nebula-card-bg text-nebula-foreground border-l border-nebula-border/50 w-[280px] sm:w-[320px] p-6">
                     <div className="flex flex-col h-full">
-                      <nav className="flex flex-col items-start gap-4 text-base font-medium mt-8 flex-grow"> {/* Changed from grid to flex flex-col items-start */}
+                      <nav className="flex flex-col items-start gap-4 text-base font-medium mt-8 flex-grow">
                           {navLinks.map((link) => {
                              const isActive = (pathname === link.href) || (link.href.includes('#') && (pathname + currentHash === link.href));
                             return (

@@ -467,7 +467,7 @@ export default function Home() {
             </div>
         </section>
 
-        <footer className="py-12 md:py-16 border-t border-nebula-border/20 relative z-10">
+        <footer className="py-12 md:py-16 border-t border-nebula-border/20 relative z-10 bg-background">
           <div className="container mx-auto px-6">
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10 mb-10 text-sm">
               {/* Column 1: About/Brand */}
