@@ -22,9 +22,6 @@ import {
   ServerIcon,
   Shuffle,
   Gauge,
-  X,
-  Minus,
-  Maximize2,
   Menu as MenuIcon,
   Github,
   Phone,
@@ -209,9 +206,9 @@ export default function Home() {
               {/* Right Side: ControlD Manager Panel Visual */}
               <div className="bg-nebula-card-bg/80 backdrop-blur-sm border border-nebula-border/50 rounded-2xl p-6 md:p-8 shadow-xl glow-border-effect-secondary relative">
                 <div className="absolute top-4 left-4 flex space-x-2">
-                  <span className="h-3 w-3 bg-red-500 rounded-full flex items-center justify-center"><X className="h-2 w-2 text-black/60"/></span>
-                  <span className="h-3 w-3 bg-yellow-400 rounded-full flex items-center justify-center"><Minus className="h-2 w-2 text-black/60"/></span>
-                  <span className="h-3 w-3 bg-green-500 rounded-full flex items-center justify-center"><Maximize2 className="h-2 w-2 text-black/60"/></span>
+                  <span className="h-3 w-3 bg-red-500 rounded-full flex items-center justify-center"></span>
+                  <span className="h-3 w-3 bg-yellow-400 rounded-full flex items-center justify-center"></span>
+                  <span className="h-3 w-3 bg-green-500 rounded-full flex items-center justify-center"></span>
                 </div>
                 <p className="text-xs text-nebula-muted-foreground text-right mb-4 mt-1">ControlD Manager Panel</p>
 
@@ -487,7 +484,7 @@ export default function Home() {
                     ControlD Manager
                   </span>
                 </Link>
-                <p className="text-nebula-muted-foreground mb-3">
+                 <p className="text-nebula-muted-foreground mb-3">
                   Your personal dashboard for managing ControlD IP authorizations with enhanced speed and security.
                 </p>
                 {currentYear !== null && (
@@ -536,3 +533,4 @@ export default function Home() {
     </div>
   );
 }
+
